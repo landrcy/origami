@@ -342,7 +342,7 @@ export function OrigamiStage({
     if (!refs) return
 
     const frame = model.evaluate(progress)
-    const thick = buildThickPaperData(frame, 0.009)
+    const thick = buildThickPaperData(frame, 0.005)
     const { frontGeo, backGeo, sideGeo, outlineGeo, guidesGroup } = refs
 
     frontGeo.setAttribute('position', new THREE.BufferAttribute(thick.frontPositions, 3))
