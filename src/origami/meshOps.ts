@@ -214,7 +214,7 @@ export function foldByPlane(
   angleRad: number,
   options: FoldPlaneOptions = {},
 ): PaperMesh {
-  const { filter, retag, liftDir, liftAmount = 0.0055 } = options
+  const { filter, retag, liftDir, liftAmount = 0.018 } = options
   const nextFaces: PaperFace[] = []
   const liftScale = liftDir ? (Math.abs(angleRad) / Math.PI) * liftAmount : 0
   const liftVec: Vec3 = liftDir ? scale3(normalize3(liftDir), liftScale) : [0, 0, 0]

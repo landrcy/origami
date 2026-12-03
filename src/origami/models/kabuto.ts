@@ -75,7 +75,7 @@ export const kabutoModel: OrigamiModel = {
       mesh = foldByPlane(mesh, [0, 0, 0], [0, 0, -1], [1, 0, 0], t0 * 178.5 * DEG, {
         retag: 'front',
         liftDir: [0, 1, 0],
-        liftAmount: 0.008,
+        liftAmount: 0.02,
       })
     }
 
@@ -83,8 +83,8 @@ export const kabutoModel: OrigamiModel = {
     const t1 = stepT(progress, 1)
     if (activeStep === 1) {
       guides.push(
-        { from: [0, 0.016, 0], to: [-S / 2, 0.016, S / 2], type: 'valley' },
-        { from: [0, 0.016, 0], to: [S / 2, 0.016, S / 2], type: 'valley' },
+        { from: [0, 0.028, 0], to: [-S / 2, 0.028, S / 2], type: 'valley' },
+        { from: [0, 0.028, 0], to: [S / 2, 0.028, S / 2], type: 'valley' },
       )
     }
     if (t1 > 0) {
@@ -99,7 +99,7 @@ export const kabutoModel: OrigamiModel = {
           filter: (f) => f.tag === 'front',
           retag: 'leftFlap',
           liftDir: [0, 1, 0],
-          liftAmount: 0.008,
+          liftAmount: 0.02,
         },
       )
       // Right corner -> bottom
@@ -113,7 +113,7 @@ export const kabutoModel: OrigamiModel = {
           filter: (f) => f.tag === 'front',
           retag: 'rightFlap',
           liftDir: [0, 1, 0],
-          liftAmount: 0.008,
+          liftAmount: 0.02,
         },
       )
     }
@@ -122,8 +122,8 @@ export const kabutoModel: OrigamiModel = {
     const t2 = stepT(progress, 2)
     if (activeStep === 2) {
       guides.push({
-        from: [-S / 2, 0.025, S / 2],
-        to: [S / 2, 0.025, S / 2],
+        from: [-S / 2, 0.048, S / 2],
+        to: [S / 2, 0.048, S / 2],
         type: 'valley',
       })
     }
@@ -138,7 +138,7 @@ export const kabutoModel: OrigamiModel = {
           filter: (f) => f.tag === 'leftFlap',
           retag: 'leftHorn',
           liftDir: [0, 1, 0],
-          liftAmount: 0.009,
+          liftAmount: 0.022,
         },
       )
       mesh = foldByPlane(
@@ -151,7 +151,7 @@ export const kabutoModel: OrigamiModel = {
           filter: (f) => f.tag === 'rightFlap',
           retag: 'rightHorn',
           liftDir: [0, 1, 0],
-          liftAmount: 0.009,
+          liftAmount: 0.022,
         },
       )
     }
@@ -161,8 +161,8 @@ export const kabutoModel: OrigamiModel = {
     const hornAnchorZ = S / 2
     if (activeStep === 3) {
       guides.push(
-        { from: [-0.04, 0.036, hornAnchorZ], to: [-0.42, 0.036, 0.12], type: 'valley' },
-        { from: [0.04, 0.036, hornAnchorZ], to: [0.42, 0.036, 0.12], type: 'valley' },
+        { from: [-0.04, 0.072, hornAnchorZ], to: [-0.42, 0.072, 0.12], type: 'valley' },
+        { from: [0.04, 0.072, hornAnchorZ], to: [0.42, 0.072, 0.12], type: 'valley' },
       )
     }
     if (t3 > 0) {
@@ -177,7 +177,7 @@ export const kabutoModel: OrigamiModel = {
           filter: (f) => f.tag === 'leftHorn',
           retag: 'leftHornFlared',
           liftDir: [0, 1, 0],
-          liftAmount: 0.009,
+          liftAmount: 0.022,
         },
       )
       // Right horn flares outward to +X
@@ -191,7 +191,7 @@ export const kabutoModel: OrigamiModel = {
           filter: (f) => f.tag === 'rightHorn',
           retag: 'rightHornFlared',
           liftDir: [0, 1, 0],
-          liftAmount: 0.009,
+          liftAmount: 0.022,
         },
       )
     }
@@ -200,7 +200,7 @@ export const kabutoModel: OrigamiModel = {
     const t4 = stepT(progress, 4)
     const brimZ = 0.86
     if (activeStep === 4) {
-      guides.push({ from: [-0.55, 0.042, brimZ], to: [0.55, 0.042, brimZ], type: 'valley' })
+      guides.push({ from: [-0.55, 0.078, brimZ], to: [0.55, 0.078, brimZ], type: 'valley' })
     }
     if (t4 > 0) {
       mesh = foldByPlane(
@@ -213,7 +213,7 @@ export const kabutoModel: OrigamiModel = {
           filter: (f) => f.tag === 'front',
           retag: 'brim',
           liftDir: [0, 1, 0],
-          liftAmount: 0.012,
+          liftAmount: 0.024,
         },
       )
     }
@@ -222,7 +222,7 @@ export const kabutoModel: OrigamiModel = {
     const t5 = stepT(progress, 5)
     const visorZ = 0.72
     if (activeStep === 5) {
-      guides.push({ from: [-0.62, 0.055, visorZ], to: [0.62, 0.055, visorZ], type: 'valley' })
+      guides.push({ from: [-0.62, 0.105, visorZ], to: [0.62, 0.105, visorZ], type: 'valley' })
     }
     if (t5 > 0) {
       mesh = foldByPlane(
@@ -235,7 +235,7 @@ export const kabutoModel: OrigamiModel = {
           filter: (f) => f.tag === 'brim',
           retag: 'visor',
           liftDir: [0, 1, 0],
-          liftAmount: 0.011,
+          liftAmount: 0.024,
         },
       )
     }
@@ -243,7 +243,7 @@ export const kabutoModel: OrigamiModel = {
     // Step 6: Mountain fold back flap up behind the helmet
     const t6 = stepT(progress, 6)
     if (activeStep === 6) {
-      guides.push({ from: [-0.58, -0.012, brimZ], to: [0.58, -0.012, brimZ], type: 'mountain' })
+      guides.push({ from: [-0.58, -0.02, brimZ], to: [0.58, -0.02, brimZ], type: 'mountain' })
     }
     if (t6 > 0) {
       mesh = foldByPlane(
@@ -256,7 +256,7 @@ export const kabutoModel: OrigamiModel = {
           filter: (f) => f.tag === 'base',
           retag: 'backFlap',
           liftDir: [0, -1, 0],
-          liftAmount: 0.01,
+          liftAmount: 0.022,
         },
       )
     }

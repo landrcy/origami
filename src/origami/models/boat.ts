@@ -36,7 +36,7 @@ function buildHatPhase(progress: number) {
     mesh = foldByPlane(mesh, [0, 0, 0], [0, 0, -1], [1, 0, 0], t0 * 178.5 * DEG, {
       retag: 'front',
       liftDir: [0, 1, 0],
-      liftAmount: 0.008,
+      liftAmount: 0.02,
     })
   }
 
@@ -44,8 +44,8 @@ function buildHatPhase(progress: number) {
   const t1 = stepT(progress, 1)
   if (activeStep === 1) {
     guides.push(
-      { from: [0, 0.016, 0], to: [-W, 0.016, W], type: 'valley' },
-      { from: [0, 0.016, 0], to: [W, 0.016, W], type: 'valley' },
+      { from: [0, 0.032, 0], to: [-W, 0.032, W], type: 'valley' },
+      { from: [0, 0.032, 0], to: [W, 0.032, W], type: 'valley' },
     )
   }
   if (t1 > 0) {
@@ -53,41 +53,41 @@ function buildHatPhase(progress: number) {
     mesh = foldByPlane(mesh, [0, 0, 0], [-1, 0, -1], [1, 0, -1], t1 * 178 * DEG, {
       retag: 'roofL',
       liftDir: [0, 1, 0],
-      liftAmount: 0.009,
+      liftAmount: 0.022,
     })
     // Right corner (+W, 0) -> (0, W)
     mesh = foldByPlane(mesh, [0, 0, 0], [1, 0, -1], [1, 0, 1], t1 * 178 * DEG, {
       retag: 'roofR',
       liftDir: [0, 1, 0],
-      liftAmount: 0.009,
+      liftAmount: 0.022,
     })
   }
 
   // Step 2: Fold front bottom brim (z > W) up over triangle
   const t2 = stepT(progress, 2)
   if (activeStep === 2) {
-    guides.push({ from: [-W, 0.024, W], to: [W, 0.024, W], type: 'valley' })
+    guides.push({ from: [-W, 0.052, W], to: [W, 0.052, W], type: 'valley' })
   }
   if (t2 > 0) {
     mesh = foldByPlane(mesh, [0, 0, W], [0, 0, 1], [-1, 0, 0], t2 * 178 * DEG, {
       filter: (f) => f.tag === 'front',
       retag: 'brimFront',
       liftDir: [0, 1, 0],
-      liftAmount: 0.012,
+      liftAmount: 0.024,
     })
   }
 
   // Step 3: Mountain fold back bottom brim (z > W) up behind triangle -> Paper Hat!
   const t3 = stepT(progress, 3)
   if (activeStep === 3) {
-    guides.push({ from: [-W, -0.012, W], to: [W, -0.012, W], type: 'mountain' })
+    guides.push({ from: [-W, -0.022, W], to: [W, -0.022, W], type: 'mountain' })
   }
   if (t3 > 0) {
     mesh = foldByPlane(mesh, [0, 0, W], [0, 0, 1], [-1, 0, 0], -t3 * 178 * DEG, {
       filter: (f) => f.tag === 'base',
       retag: 'brimBack',
       liftDir: [0, -1, 0],
-      liftAmount: 0.012,
+      liftAmount: 0.024,
     })
   }
 
@@ -137,8 +137,8 @@ function buildBoatPhase(progress: number) {
   const sailTop: Vec3 = [0, 0, lerp(zTop, zTop - 0.08, tPullBoat)]
   const sailL: Vec3 = [lerp(-halfSpan, -0.34, tPullBoat), 0, lerp(zMid, zMid + 0.16, tPullBoat)]
   const sailR: Vec3 = [lerp(halfSpan, 0.34, tPullBoat), 0, lerp(zMid, zMid + 0.16, tPullBoat)]
-  const sailBaseF: Vec3 = [0, 0.008 + tPullBoat * 0.12, zMid + 0.16 * tPullBoat]
-  const sailBaseB: Vec3 = [0, -0.008 - tPullBoat * 0.12, zMid + 0.16 * tPullBoat]
+  const sailBaseF: Vec3 = [0, 0.018 + tPullBoat * 0.14, zMid + 0.16 * tPullBoat]
+  const sailBaseB: Vec3 = [0, -0.018 - tPullBoat * 0.14, zMid + 0.16 * tPullBoat]
 
   // Front sail face
   tris.push(
@@ -153,7 +153,7 @@ function buildBoatPhase(progress: number) {
 
   // Front & Back outer flaps (become the Boat's Hull walls as they pull outward in Step 7!)
   function addHullSide(sideSign: 1 | -1, tFoldUp: number) {
-    const yOff = sideSign * 0.016
+    const yOff = sideSign * 0.032
     const foldAxis: Vec3 = sideSign > 0 ? [-1, 0, 0] : [1, 0, 0]
 
     // Bottom point of diamond before folding up

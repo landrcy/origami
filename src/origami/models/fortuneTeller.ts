@@ -79,13 +79,13 @@ export const fortuneTellerModel: OrigamiModel = {
       mesh = foldByPlane(mesh, [-0.5, 0, -0.5], [-1, 0, -1], [1, 0, -1], t0 * 178.5 * DEG, {
         retag: 'blintz1',
         liftDir: [0, 1, 0],
-        liftAmount: 0.008,
+        liftAmount: 0.02,
       })
       // NE corner: -x + z < -1 => x - z > 1
       mesh = foldByPlane(mesh, [0.5, 0, -0.5], [1, 0, -1], [1, 0, 1], t0 * 178.5 * DEG, {
         retag: 'blintz1',
         liftDir: [0, 1, 0],
-        liftAmount: 0.008,
+        liftAmount: 0.02,
       })
     }
 
@@ -102,13 +102,13 @@ export const fortuneTellerModel: OrigamiModel = {
       mesh = foldByPlane(mesh, [-0.5, 0, 0.5], [-1, 0, 1], [-1, 0, -1], t1 * 178.5 * DEG, {
         retag: 'blintz1',
         liftDir: [0, 1, 0],
-        liftAmount: 0.008,
+        liftAmount: 0.02,
       })
       // SE corner: x + z > 1
       mesh = foldByPlane(mesh, [0.5, 0, 0.5], [1, 0, 1], [-1, 0, 1], t1 * 178.5 * DEG, {
         retag: 'blintz1',
         liftDir: [0, 1, 0],
-        liftAmount: 0.008,
+        liftAmount: 0.02,
       })
     }
 
@@ -133,12 +133,12 @@ export const fortuneTellerModel: OrigamiModel = {
       mesh = foldByPlane(mesh, [0, 0, -0.5], [0, 0, -1], [1, 0, 0], t3 * 178 * DEG, {
         retag: 'blintz2',
         liftDir: [0, 1, 0],
-        liftAmount: 0.011,
+        liftAmount: 0.022,
       })
       mesh = foldByPlane(mesh, [0, 0, 0.5], [0, 0, 1], [-1, 0, 0], t3 * 178 * DEG, {
         retag: 'blintz2',
         liftDir: [0, 1, 0],
-        liftAmount: 0.011,
+        liftAmount: 0.022,
       })
     }
 
@@ -154,12 +154,12 @@ export const fortuneTellerModel: OrigamiModel = {
       mesh = foldByPlane(mesh, [-0.5, 0, 0], [-1, 0, 0], [0, 0, -1], t4 * 178 * DEG, {
         retag: 'blintz2',
         liftDir: [0, 1, 0],
-        liftAmount: 0.011,
+        liftAmount: 0.022,
       })
       mesh = foldByPlane(mesh, [0.5, 0, 0], [1, 0, 0], [0, 0, 1], t4 * 178 * DEG, {
         retag: 'blintz2',
         liftDir: [0, 1, 0],
-        liftAmount: 0.011,
+        liftAmount: 0.022,
       })
     }
 

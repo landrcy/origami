@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { buildThickPaperData } from '../origami/thickPaper'
 import type { OrigamiModel } from '../origami/types'
 
 interface OrigamiStageProps {
@@ -23,7 +24,6 @@ function createPaperGrainTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#808080'
   ctx.fillRect(0, 0, size, size)
 
-  // Fine organic pulp grain
   const imgData = ctx.getImageData(0, 0, size, size)
   const data = imgData.data
   let seed = 1337
@@ -33,7 +33,7 @@ function createPaperGrainTexture(): THREE.CanvasTexture {
   }
 
   for (let i = 0; i < data.length; i += 4) {
-    const n = 128 + (rand() - 0.5) * 26
+    const n = 128 + (rand() - 0.5) * 24
     data[i] = n
     data[i + 1] = n
     data[i + 2] = n
@@ -41,7 +41,6 @@ function createPaperGrainTexture(): THREE.CanvasTexture {
   }
   ctx.putImageData(imgData, 0, 0)
 
-  // Delicate random washi fibers
   ctx.lineWidth = 0.7
   for (let i = 0; i < 140; i++) {
     const x = rand() * size
@@ -76,7 +75,10 @@ export function OrigamiStage({
 }: OrigamiStageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const sceneRefs = useRef<{
-    geometry: THREE.BufferGeometry
+    frontGeo: THREE.BufferGeometry
+    backGeo: THREE.BufferGeometry
+    sideGeo: THREE.BufferGeometry
+    outlineGeo: THREE.BufferGeometry
     frontMat: THREE.MeshStandardMaterial
     guidesGroup: THREE.Group
     camera: THREE.PerspectiveCamera
@@ -85,7 +87,6 @@ export function OrigamiStage({
   } | null>(null)
   const interactedRef = useRef(false)
 
-  // Initialize Three.js scene once
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -113,7 +114,6 @@ export function OrigamiStage({
     renderer.toneMappingExposure = 1.04
     container.appendChild(renderer.domElement)
 
-    // OrbitControls — full orbit, pan, and zoom with tactile damping
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.target.copy(DEFAULT_CAM_TARGET)
     controls.enableDamping = true
@@ -139,10 +139,10 @@ export function OrigamiStage({
     controls.addEventListener('start', handleControlStart)
 
     // Warm gallery studio lighting
-    const hemi = new THREE.HemisphereLight('#FFFDF8', '#DDD2BE', 1.05)
+    const hemi = new THREE.HemisphereLight('#FFFDF8', '#DDD2BE', 1.08)
     scene.add(hemi)
 
-    const keyLight = new THREE.DirectionalLight('#FFFBF0', 1.4)
+    const keyLight = new THREE.DirectionalLight('#FFFBF0', 1.38)
     keyLight.position.set(3.2, 5.8, 3.6)
     keyLight.castShadow = true
     keyLight.shadow.mapSize.width = 2048
@@ -154,11 +154,11 @@ export function OrigamiStage({
     keyLight.shadow.camera.right = d
     keyLight.shadow.camera.top = d
     keyLight.shadow.camera.bottom = -d
-    keyLight.shadow.bias = -0.0004
+    keyLight.shadow.bias = -0.0005
     keyLight.shadow.radius = 4.5
     scene.add(keyLight)
 
-    const fillLight = new THREE.DirectionalLight('#F3ECE0', 0.48)
+    const fillLight = new THREE.DirectionalLight('#F3ECE0', 0.5)
     fillLight.position.set(-4.0, 2.8, -2.5)
     scene.add(fillLight)
 
@@ -166,7 +166,7 @@ export function OrigamiStage({
     rimLight.position.set(0.2, 2.2, -4.8)
     scene.add(rimLight)
 
-    // Subtle shadow-catching studio floor plane
+    // Soft studio shadow floor
     const shadowFloorGeo = new THREE.PlaneGeometry(14, 14)
     const shadowFloorMat = new THREE.ShadowMaterial({
       color: new THREE.Color('#4B3D2E'),
@@ -174,15 +174,17 @@ export function OrigamiStage({
     })
     const shadowFloor = new THREE.Mesh(shadowFloorGeo, shadowFloorMat)
     shadowFloor.rotation.x = -Math.PI / 2
-    shadowFloor.position.y = -0.36
+    shadowFloor.position.y = -0.38
     shadowFloor.receiveShadow = true
     scene.add(shadowFloor)
 
-    // Procedural kami paper bump texture
     const paperGrain = createPaperGrainTexture()
 
-    // Shared geometry for Front (colored kami) and Back (crisp off-white kami)
-    const geometry = new THREE.BufferGeometry()
+    // Separate solid-thickness geometries: colored front, off-white back, paper-pulp rim, minimalist outline
+    const frontGeo = new THREE.BufferGeometry()
+    const backGeo = new THREE.BufferGeometry()
+    const sideGeo = new THREE.BufferGeometry()
+    const outlineGeo = new THREE.BufferGeometry()
 
     const frontMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(paperColor),
@@ -191,7 +193,7 @@ export function OrigamiStage({
       side: THREE.FrontSide,
       flatShading: true,
       bumpMap: paperGrain,
-      bumpScale: 0.007,
+      bumpScale: 0.006,
       polygonOffset: true,
       polygonOffsetFactor: 1,
       polygonOffsetUnits: 1,
@@ -201,29 +203,48 @@ export function OrigamiStage({
       color: new THREE.Color('#FAF6EE'),
       roughness: 0.85,
       metalness: 0.0,
-      side: THREE.BackSide,
+      side: THREE.FrontSide, // backGeo is already wound outward!
       flatShading: true,
       bumpMap: paperGrain,
-      bumpScale: 0.006,
+      bumpScale: 0.005,
       polygonOffset: true,
       polygonOffsetFactor: 1,
       polygonOffsetUnits: 1,
     })
 
-    const frontMesh = new THREE.Mesh(geometry, frontMat)
+    const sideMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#EDE6D8'),
+      roughness: 0.9,
+      metalness: 0.0,
+      side: THREE.DoubleSide,
+      flatShading: true,
+    })
+
+    // Minimalist warm charcoal-ink paper outline
+    const outlineMat = new THREE.LineBasicMaterial({
+      color: new THREE.Color('#2B251F'),
+      transparent: true,
+      opacity: 0.36,
+    })
+
+    const frontMesh = new THREE.Mesh(frontGeo, frontMat)
     frontMesh.castShadow = true
     frontMesh.receiveShadow = true
 
-    const backMesh = new THREE.Mesh(geometry, backMat)
+    const backMesh = new THREE.Mesh(backGeo, backMat)
     backMesh.castShadow = true
     backMesh.receiveShadow = true
 
+    const sideMesh = new THREE.Mesh(sideGeo, sideMat)
+    sideMesh.castShadow = false
+    sideMesh.receiveShadow = true
+
+    const outlineLines = new THREE.LineSegments(outlineGeo, outlineMat)
+
     const paperGroup = new THREE.Group()
-    paperGroup.add(frontMesh)
-    paperGroup.add(backMesh)
+    paperGroup.add(frontMesh, backMesh, sideMesh, outlineLines)
     scene.add(paperGroup)
 
-    // Active crease guide lines group
     const guidesGroup = new THREE.Group()
     scene.add(guidesGroup)
 
@@ -235,7 +256,10 @@ export function OrigamiStage({
     }
 
     sceneRefs.current = {
-      geometry,
+      frontGeo,
+      backGeo,
+      sideGeo,
+      outlineGeo,
       frontMat,
       guidesGroup,
       camera,
@@ -243,7 +267,6 @@ export function OrigamiStage({
       resetAnim,
     }
 
-    // Resize observer
     const resizeObserver = new ResizeObserver(() => {
       if (!container) return
       const w = container.clientWidth
@@ -254,7 +277,6 @@ export function OrigamiStage({
     })
     resizeObserver.observe(container)
 
-    // Render loop
     let rafId = 0
     const clock = new THREE.Clock()
 
@@ -280,9 +302,14 @@ export function OrigamiStage({
       resizeObserver.disconnect()
       controls.removeEventListener('start', handleControlStart)
       controls.dispose()
-      geometry.dispose()
+      frontGeo.dispose()
+      backGeo.dispose()
+      sideGeo.dispose()
+      outlineGeo.dispose()
       frontMat.dispose()
       backMat.dispose()
+      sideMat.dispose()
+      outlineMat.dispose()
       paperGrain.dispose()
       shadowFloorGeo.dispose()
       shadowFloorMat.dispose()
@@ -295,14 +322,12 @@ export function OrigamiStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Update paper front color cleanly
   useEffect(() => {
     if (sceneRefs.current) {
       sceneRefs.current.frontMat.color.set(paperColor)
     }
   }, [paperColor])
 
-  // Trigger smooth camera reset
   useEffect(() => {
     if (resetCameraTrigger === 0 || !sceneRefs.current) return
     const { camera, controls, resetAnim } = sceneRefs.current
@@ -312,20 +337,31 @@ export function OrigamiStage({
     resetAnim.active = true
   }, [resetCameraTrigger])
 
-  // Evaluate origami geometry & crease guides whenever model, progress, or showGuides changes
   useEffect(() => {
     const refs = sceneRefs.current
     if (!refs) return
 
     const frame = model.evaluate(progress)
-    const { geometry, guidesGroup } = refs
+    const thick = buildThickPaperData(frame, 0.012)
+    const { frontGeo, backGeo, sideGeo, outlineGeo, guidesGroup } = refs
 
-    geometry.setAttribute('position', new THREE.BufferAttribute(frame.positions, 3))
-    geometry.setAttribute('uv', new THREE.BufferAttribute(frame.uvs, 2))
-    geometry.computeVertexNormals()
-    geometry.computeBoundingSphere()
+    frontGeo.setAttribute('position', new THREE.BufferAttribute(thick.frontPositions, 3))
+    frontGeo.setAttribute('uv', new THREE.BufferAttribute(thick.frontUvs, 2))
+    frontGeo.computeVertexNormals()
+    frontGeo.computeBoundingSphere()
 
-    // Rebuild crease guide lines
+    backGeo.setAttribute('position', new THREE.BufferAttribute(thick.backPositions, 3))
+    backGeo.setAttribute('uv', new THREE.BufferAttribute(thick.backUvs, 2))
+    backGeo.computeVertexNormals()
+    backGeo.computeBoundingSphere()
+
+    sideGeo.setAttribute('position', new THREE.BufferAttribute(thick.sidePositions, 3))
+    sideGeo.computeVertexNormals()
+    sideGeo.computeBoundingSphere()
+
+    outlineGeo.setAttribute('position', new THREE.BufferAttribute(thick.outlinePositions, 3))
+    outlineGeo.computeBoundingSphere()
+
     while (guidesGroup.children.length > 0) {
       const child = guidesGroup.children[0] as THREE.Line
       guidesGroup.remove(child)
