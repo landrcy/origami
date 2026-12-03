@@ -153,18 +153,19 @@ export class CreasePatternSolver {
     const prevAngles = new Float64Array(this.edges.length)
 
     const totalSamples = this.totalSteps * this.samplesPerStep
-    const dt = 0.016
-    const kAxial = 260.0
-    const cAxial = 6.5
-    const kCrease = 4.2
-    const kFacet = 10.5
-    const globalDamp = 0.90
+    // Adaptive timestep & stiffness so both simple 20-vertex bases and dense 120-vertex .fold models stay unconditionally stable
+    const dt = N > 45 ? 0.01 : 0.013
+    const kAxial = N > 45 ? 165.0 : 210.0
+    const cAxial = 6.0
+    const kCrease = 3.8
+    const kFacet = 9.0
+    const globalDamp = 0.89
 
     for (let s = 0; s <= totalSamples; s++) {
       const progress = s / this.samplesPerStep
 
       // Run relaxation substeps to bring sheet into smooth equilibrium at this progress
-      const substeps = s === 0 ? 1 : 48
+      const substeps = s === 0 ? 1 : N > 45 ? 75 : 60
       for (let iter = 0; iter < substeps; iter++) {
         force.fill(0)
 

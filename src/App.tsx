@@ -310,12 +310,12 @@ export default function App() {
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Upload size={14} />
-                <span>Import .fold file</span>
+                <span>Import .fold / .svg</span>
               </button>
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".fold,.json"
+                accept=".fold,.svg,.json"
                 onChange={handleFoldUpload}
                 style={{ display: 'none' }}
               />
