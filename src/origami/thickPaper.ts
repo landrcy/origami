@@ -16,7 +16,7 @@ export interface ThickPaperGeometryData {
  */
 export function buildThickPaperData(
   frame: OrigamiMeshFrame,
-  thickness = 0.012,
+  thickness = 0.009,
 ): ThickPaperGeometryData {
   const srcPos = frame.positions
   const srcUvs = frame.uvs

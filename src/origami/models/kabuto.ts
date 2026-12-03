@@ -4,6 +4,7 @@ import {
   foldByPlane,
   meshToFrame,
   rotateMesh,
+  stepLinear,
   stepT,
   translateMesh,
 } from '../meshOps'
@@ -66,113 +67,83 @@ export const kabutoModel: OrigamiModel = {
     const guides: CreaseGuide[] = []
     const activeStep = Math.floor(Math.min(progress, 7.999))
 
+    // Exact 180° parallel folds with uniform 0.022 normal separation -> ZERO tilted corners poking through!
     // Step 0: Diagonal fold top corner down to bottom
     const t0 = stepT(progress, 0)
-    if (activeStep === 0) {
-      guides.push({ from: [-S, 0.01, 0], to: [S, 0.01, 0], type: 'valley' })
+    if (activeStep === 0 && stepLinear(progress, 0) < 0.85) {
+      guides.push({ from: [-S, 0.014, 0], to: [S, 0.014, 0], type: 'valley' })
     }
     if (t0 > 0) {
-      mesh = foldByPlane(mesh, [0, 0, 0], [0, 0, -1], [1, 0, 0], t0 * 178.5 * DEG, {
+      mesh = foldByPlane(mesh, [0, 0, 0], [0, 0, -1], [1, 0, 0], t0 * Math.PI, {
         retag: 'front',
         liftDir: [0, 1, 0],
-        liftAmount: 0.02,
+        liftAmount: 0.022,
       })
     }
 
     // Step 1: Fold left and right corners down to bottom apex
     const t1 = stepT(progress, 1)
-    if (activeStep === 1) {
+    if (activeStep === 1 && stepLinear(progress, 1) < 0.85) {
       guides.push(
-        { from: [0, 0.028, 0], to: [-S / 2, 0.028, S / 2], type: 'valley' },
-        { from: [0, 0.028, 0], to: [S / 2, 0.028, S / 2], type: 'valley' },
+        { from: [0, 0.036, 0], to: [-S / 2, 0.036, S / 2], type: 'valley' },
+        { from: [0, 0.036, 0], to: [S / 2, 0.036, S / 2], type: 'valley' },
       )
     }
     if (t1 > 0) {
-      // Left corner -> bottom
-      mesh = foldByPlane(
-        mesh,
-        [0, 0, 0],
-        [-1, 0, -1],
-        [1, 0, -1],
-        t1 * 178.5 * DEG,
-        {
-          filter: (f) => f.tag === 'front',
-          retag: 'leftFlap',
-          liftDir: [0, 1, 0],
-          liftAmount: 0.02,
-        },
-      )
-      // Right corner -> bottom
-      mesh = foldByPlane(
-        mesh,
-        [0, 0, 0],
-        [1, 0, -1],
-        [1, 0, 1],
-        t1 * 178.5 * DEG,
-        {
-          filter: (f) => f.tag === 'front',
-          retag: 'rightFlap',
-          liftDir: [0, 1, 0],
-          liftAmount: 0.02,
-        },
-      )
+      mesh = foldByPlane(mesh, [0, 0, 0], [-1, 0, -1], [1, 0, -1], t1 * Math.PI, {
+        filter: (f) => f.tag === 'front',
+        retag: 'leftFlap',
+        liftDir: [0, 1, 0],
+        liftAmount: 0.022,
+      })
+      mesh = foldByPlane(mesh, [0, 0, 0], [1, 0, -1], [1, 0, 1], t1 * Math.PI, {
+        filter: (f) => f.tag === 'front',
+        retag: 'rightFlap',
+        liftDir: [0, 1, 0],
+        liftAmount: 0.022,
+      })
     }
 
     // Step 2: Fold both front flaps up along z = S / 2
     const t2 = stepT(progress, 2)
-    if (activeStep === 2) {
+    if (activeStep === 2 && stepLinear(progress, 2) < 0.85) {
       guides.push({
-        from: [-S / 2, 0.048, S / 2],
-        to: [S / 2, 0.048, S / 2],
+        from: [-S / 2, 0.058, S / 2],
+        to: [S / 2, 0.058, S / 2],
         type: 'valley',
       })
     }
     if (t2 > 0) {
-      mesh = foldByPlane(
-        mesh,
-        [0, 0, S / 2],
-        [0, 0, 1],
-        [-1, 0, 0],
-        t2 * 178 * DEG,
-        {
-          filter: (f) => f.tag === 'leftFlap',
-          retag: 'leftHorn',
-          liftDir: [0, 1, 0],
-          liftAmount: 0.022,
-        },
-      )
-      mesh = foldByPlane(
-        mesh,
-        [0, 0, S / 2],
-        [0, 0, 1],
-        [-1, 0, 0],
-        t2 * 178 * DEG,
-        {
-          filter: (f) => f.tag === 'rightFlap',
-          retag: 'rightHorn',
-          liftDir: [0, 1, 0],
-          liftAmount: 0.022,
-        },
-      )
+      mesh = foldByPlane(mesh, [0, 0, S / 2], [0, 0, 1], [-1, 0, 0], t2 * Math.PI, {
+        filter: (f) => f.tag === 'leftFlap',
+        retag: 'leftHorn',
+        liftDir: [0, 1, 0],
+        liftAmount: 0.022,
+      })
+      mesh = foldByPlane(mesh, [0, 0, S / 2], [0, 0, 1], [-1, 0, 0], t2 * Math.PI, {
+        filter: (f) => f.tag === 'rightFlap',
+        retag: 'rightHorn',
+        liftDir: [0, 1, 0],
+        liftAmount: 0.022,
+      })
     }
 
-    // Step 3: Flare the two horns outward
+    // Step 3: Flare the two horns outward cleanly
     const t3 = stepT(progress, 3)
     const hornAnchorZ = S / 2
-    if (activeStep === 3) {
+    if (activeStep === 3 && stepLinear(progress, 3) < 0.85) {
       guides.push(
-        { from: [-0.04, 0.072, hornAnchorZ], to: [-0.42, 0.072, 0.12], type: 'valley' },
-        { from: [0.04, 0.072, hornAnchorZ], to: [0.42, 0.072, 0.12], type: 'valley' },
+        { from: [-0.04, 0.08, hornAnchorZ], to: [-0.42, 0.08, 0.12], type: 'valley' },
+        { from: [0.04, 0.08, hornAnchorZ], to: [0.42, 0.08, 0.12], type: 'valley' },
       )
     }
     if (t3 > 0) {
-      // Left horn flares outward to -X
       mesh = foldByPlane(
         mesh,
         [-0.04, 0, hornAnchorZ],
         [0.48, 0, -0.88],
         [-0.88, 0, -0.48],
-        -t3 * 176 * DEG,
+        -t3 * Math.PI,
         {
           filter: (f) => f.tag === 'leftHorn',
           retag: 'leftHornFlared',
@@ -180,13 +151,12 @@ export const kabutoModel: OrigamiModel = {
           liftAmount: 0.022,
         },
       )
-      // Right horn flares outward to +X
       mesh = foldByPlane(
         mesh,
         [0.04, 0, hornAnchorZ],
         [-0.48, 0, -0.88],
         [0.88, 0, -0.48],
-        t3 * 176 * DEG,
+        t3 * Math.PI,
         {
           filter: (f) => f.tag === 'rightHorn',
           retag: 'rightHornFlared',
@@ -199,80 +169,57 @@ export const kabutoModel: OrigamiModel = {
     // Step 4: Fold front bottom brim up
     const t4 = stepT(progress, 4)
     const brimZ = 0.86
-    if (activeStep === 4) {
-      guides.push({ from: [-0.55, 0.078, brimZ], to: [0.55, 0.078, brimZ], type: 'valley' })
+    if (activeStep === 4 && stepLinear(progress, 4) < 0.85) {
+      guides.push({ from: [-0.55, 0.102, brimZ], to: [0.55, 0.102, brimZ], type: 'valley' })
     }
     if (t4 > 0) {
-      mesh = foldByPlane(
-        mesh,
-        [0, 0, brimZ],
-        [0, 0, 1],
-        [-1, 0, 0],
-        t4 * 178 * DEG,
-        {
-          filter: (f) => f.tag === 'front',
-          retag: 'brim',
-          liftDir: [0, 1, 0],
-          liftAmount: 0.024,
-        },
-      )
+      mesh = foldByPlane(mesh, [0, 0, brimZ], [0, 0, 1], [-1, 0, 0], t4 * Math.PI, {
+        filter: (f) => f.tag === 'front',
+        retag: 'brim',
+        liftDir: [0, 1, 0],
+        liftAmount: 0.048, // Clears both front flap and horn layers cleanly
+      })
     }
 
     // Step 5: Fold lower visor band up once more
     const t5 = stepT(progress, 5)
     const visorZ = 0.72
-    if (activeStep === 5) {
-      guides.push({ from: [-0.62, 0.105, visorZ], to: [0.62, 0.105, visorZ], type: 'valley' })
+    if (activeStep === 5 && stepLinear(progress, 5) < 0.85) {
+      guides.push({ from: [-0.62, 0.125, visorZ], to: [0.62, 0.125, visorZ], type: 'valley' })
     }
     if (t5 > 0) {
-      mesh = foldByPlane(
-        mesh,
-        [0, 0, visorZ],
-        [0, 0, 1],
-        [-1, 0, 0],
-        t5 * 177 * DEG,
-        {
-          filter: (f) => f.tag === 'brim',
-          retag: 'visor',
-          liftDir: [0, 1, 0],
-          liftAmount: 0.024,
-        },
-      )
+      mesh = foldByPlane(mesh, [0, 0, visorZ], [0, 0, 1], [-1, 0, 0], t5 * Math.PI, {
+        filter: (f) => f.tag === 'brim',
+        retag: 'visor',
+        liftDir: [0, 1, 0],
+        liftAmount: 0.022,
+      })
     }
 
     // Step 6: Mountain fold back flap up behind the helmet
     const t6 = stepT(progress, 6)
-    if (activeStep === 6) {
-      guides.push({ from: [-0.58, -0.02, brimZ], to: [0.58, -0.02, brimZ], type: 'mountain' })
+    if (activeStep === 6 && stepLinear(progress, 6) < 0.85) {
+      guides.push({ from: [-0.58, -0.024, brimZ], to: [0.58, -0.024, brimZ], type: 'mountain' })
     }
     if (t6 > 0) {
-      mesh = foldByPlane(
-        mesh,
-        [0, 0, brimZ],
-        [0, 0, 1],
-        [-1, 0, 0],
-        -t6 * 176 * DEG,
-        {
-          filter: (f) => f.tag === 'base',
-          retag: 'backFlap',
-          liftDir: [0, -1, 0],
-          liftAmount: 0.022,
-        },
-      )
+      mesh = foldByPlane(mesh, [0, 0, brimZ], [0, 0, 1], [-1, 0, 0], -t6 * Math.PI, {
+        filter: (f) => f.tag === 'base',
+        retag: 'backFlap',
+        liftDir: [0, -1, 0],
+        liftAmount: 0.022,
+      })
     }
 
-    // Center the model smoothly over the studio origin as it folds
     const centerZShift = -t0 * 0.42
     mesh = translateMesh(mesh, [0, 0, centerZShift])
 
-    // Step 7: Raise the helmet upright to stand proudly
+    // Step 7: Raise the helmet upright
     const t7 = stepT(progress, 7)
     if (t7 > 0) {
       mesh = rotateMesh(mesh, [0, 0, 0.25], [1, 0, 0], t7 * 72 * DEG)
       mesh = translateMesh(mesh, [0, t7 * 0.36, 0])
     }
 
-    // Shift guides to match centerZShift
     const shiftedGuides = guides.map((g) => ({
       ...g,
       from: [g.from[0], g.from[1], g.from[2] + centerZShift] as [number, number, number],

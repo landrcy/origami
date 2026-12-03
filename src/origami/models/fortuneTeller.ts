@@ -5,11 +5,12 @@ import {
   foldByPlane,
   meshToFrame,
   rotateMesh,
+  rotatePointAroundAxis,
   stepLinear,
   stepT,
   translateMesh,
 } from '../meshOps'
-import type { CreaseGuide, OrigamiModel } from '../types'
+import type { CreaseGuide, OrigamiModel, Vec3 } from '../types'
 
 export const fortuneTellerModel: OrigamiModel = {
   id: 'fortune-teller',
@@ -66,49 +67,45 @@ export const fortuneTellerModel: OrigamiModel = {
     const guides: CreaseGuide[] = []
     const activeStep = Math.floor(Math.min(progress, 7.999))
 
-    // Step 0: Fold NW (-1,-1) and NE (1,-1) corners to center (0,0)
+    // Step 0: Fold NW and NE corners to center (exact 180° parallel folds)
     const t0 = stepT(progress, 0)
-    if (activeStep === 0) {
+    if (activeStep === 0 && stepLinear(progress, 0) < 0.85) {
       guides.push(
-        { from: [-1, 0.01, 0], to: [0, 0.01, -1], type: 'valley' },
-        { from: [0, 0.01, -1], to: [1, 0.01, 0], type: 'valley' },
+        { from: [-1, 0.014, 0], to: [0, 0.014, -1], type: 'valley' },
+        { from: [0, 0.014, -1], to: [1, 0.014, 0], type: 'valley' },
       )
     }
     if (t0 > 0) {
-      // NW corner: x + z < -1
-      mesh = foldByPlane(mesh, [-0.5, 0, -0.5], [-1, 0, -1], [1, 0, -1], t0 * 178.5 * DEG, {
+      mesh = foldByPlane(mesh, [-0.5, 0, -0.5], [-1, 0, -1], [1, 0, -1], t0 * Math.PI, {
         retag: 'blintz1',
         liftDir: [0, 1, 0],
-        liftAmount: 0.02,
+        liftAmount: 0.022,
       })
-      // NE corner: -x + z < -1 => x - z > 1
-      mesh = foldByPlane(mesh, [0.5, 0, -0.5], [1, 0, -1], [1, 0, 1], t0 * 178.5 * DEG, {
+      mesh = foldByPlane(mesh, [0.5, 0, -0.5], [1, 0, -1], [1, 0, 1], t0 * Math.PI, {
         retag: 'blintz1',
         liftDir: [0, 1, 0],
-        liftAmount: 0.02,
+        liftAmount: 0.022,
       })
     }
 
-    // Step 1: Fold SW (-1,1) and SE (1,1) corners to center (0,0)
+    // Step 1: Fold SW and SE corners to center
     const t1 = stepT(progress, 1)
-    if (activeStep === 1) {
+    if (activeStep === 1 && stepLinear(progress, 1) < 0.85) {
       guides.push(
-        { from: [-1, 0.01, 0], to: [0, 0.01, 1], type: 'valley' },
-        { from: [0, 0.01, 1], to: [1, 0.01, 0], type: 'valley' },
+        { from: [-1, 0.014, 0], to: [0, 0.014, 1], type: 'valley' },
+        { from: [0, 0.014, 1], to: [1, 0.014, 0], type: 'valley' },
       )
     }
     if (t1 > 0) {
-      // SW corner: -x + z > 1
-      mesh = foldByPlane(mesh, [-0.5, 0, 0.5], [-1, 0, 1], [-1, 0, -1], t1 * 178.5 * DEG, {
+      mesh = foldByPlane(mesh, [-0.5, 0, 0.5], [-1, 0, 1], [-1, 0, -1], t1 * Math.PI, {
         retag: 'blintz1',
         liftDir: [0, 1, 0],
-        liftAmount: 0.02,
+        liftAmount: 0.022,
       })
-      // SE corner: x + z > 1
-      mesh = foldByPlane(mesh, [0.5, 0, 0.5], [1, 0, 1], [-1, 0, 1], t1 * 178.5 * DEG, {
+      mesh = foldByPlane(mesh, [0.5, 0, 0.5], [1, 0, 1], [-1, 0, 1], t1 * Math.PI, {
         retag: 'blintz1',
         liftDir: [0, 1, 0],
-        liftAmount: 0.02,
+        liftAmount: 0.022,
       })
     }
 
@@ -116,86 +113,109 @@ export const fortuneTellerModel: OrigamiModel = {
     const t2 = stepT(progress, 2)
     if (t2 > 0) {
       mesh = rotateMesh(mesh, [0, 0, 0], [0, 0, 1], t2 * Math.PI)
-      // Gentle hover arc during the flip
       mesh = translateMesh(mesh, [0, Math.sin(t2 * Math.PI) * 0.25, 0])
     }
 
-    // After flip, we have a diamond with corners at N(0,-1), S(0,1), W(-1,0), E(1,0)
-    // Step 3: Fold North (0,-1) and South (0,1) corners to center (0,0)
+    // Step 3: Fold North and South corners to center
     const t3 = stepT(progress, 3)
-    if (activeStep === 3) {
+    if (activeStep === 3 && stepLinear(progress, 3) < 0.85) {
       guides.push(
-        { from: [-0.5, 0.014, -0.5], to: [0.5, 0.014, -0.5], type: 'valley' },
-        { from: [-0.5, 0.014, 0.5], to: [0.5, 0.014, 0.5], type: 'valley' },
+        { from: [-0.5, 0.016, -0.5], to: [0.5, 0.016, -0.5], type: 'valley' },
+        { from: [-0.5, 0.016, 0.5], to: [0.5, 0.016, 0.5], type: 'valley' },
       )
     }
     if (t3 > 0) {
-      mesh = foldByPlane(mesh, [0, 0, -0.5], [0, 0, -1], [1, 0, 0], t3 * 178 * DEG, {
+      mesh = foldByPlane(mesh, [0, 0, -0.5], [0, 0, -1], [1, 0, 0], t3 * Math.PI, {
         retag: 'blintz2',
         liftDir: [0, 1, 0],
-        liftAmount: 0.022,
+        liftAmount: 0.024,
       })
-      mesh = foldByPlane(mesh, [0, 0, 0.5], [0, 0, 1], [-1, 0, 0], t3 * 178 * DEG, {
+      mesh = foldByPlane(mesh, [0, 0, 0.5], [0, 0, 1], [-1, 0, 0], t3 * Math.PI, {
         retag: 'blintz2',
         liftDir: [0, 1, 0],
-        liftAmount: 0.022,
+        liftAmount: 0.024,
       })
     }
 
-    // Step 4: Fold West (-1,0) and East (1,0) corners to center (0,0)
+    // Step 4: Fold West and East corners to center
     const t4 = stepT(progress, 4)
-    if (activeStep === 4) {
+    if (activeStep === 4 && stepLinear(progress, 4) < 0.85) {
       guides.push(
-        { from: [-0.5, 0.014, -0.5], to: [-0.5, 0.014, 0.5], type: 'valley' },
-        { from: [0.5, 0.014, -0.5], to: [0.5, 0.014, 0.5], type: 'valley' },
+        { from: [-0.5, 0.016, -0.5], to: [-0.5, 0.016, 0.5], type: 'valley' },
+        { from: [0.5, 0.016, -0.5], to: [0.5, 0.016, 0.5], type: 'valley' },
       )
     }
     if (t4 > 0) {
-      mesh = foldByPlane(mesh, [-0.5, 0, 0], [-1, 0, 0], [0, 0, -1], t4 * 178 * DEG, {
+      mesh = foldByPlane(mesh, [-0.5, 0, 0], [-1, 0, 0], [0, 0, -1], t4 * Math.PI, {
         retag: 'blintz2',
         liftDir: [0, 1, 0],
-        liftAmount: 0.022,
+        liftAmount: 0.024,
       })
-      mesh = foldByPlane(mesh, [0.5, 0, 0], [1, 0, 0], [0, 0, 1], t4 * 178 * DEG, {
+      mesh = foldByPlane(mesh, [0.5, 0, 0], [1, 0, 0], [0, 0, 1], t4 * Math.PI, {
         retag: 'blintz2',
         liftDir: [0, 1, 0],
-        liftAmount: 0.022,
+        liftAmount: 0.024,
       })
     }
 
     // Step 5: Horizontal crease & unfold
     const t5 = creasePulse(stepLinear(progress, 5))
-    if (activeStep === 5) {
-      guides.push({ from: [-0.52, 0.025, 0], to: [0.52, 0.025, 0], type: 'valley' })
+    if (activeStep === 5 && stepLinear(progress, 5) < 0.85) {
+      guides.push({ from: [-0.52, 0.036, 0], to: [0.52, 0.036, 0], type: 'valley' })
     }
     if (t5 > 0) {
-      mesh = foldByPlane(mesh, [0, 0, 0], [0, 0, -1], [1, 0, 0], t5 * 165 * DEG, {
+      mesh = foldByPlane(mesh, [0, 0, 0], [0, 0, -1], [1, 0, 0], t5 * 160 * DEG, {
         liftDir: [0, 1, 0],
-        liftAmount: 0.012,
+        liftAmount: 0.024,
       })
     }
 
     // Step 6: Vertical crease & unfold
     const t6 = creasePulse(stepLinear(progress, 6))
-    if (activeStep === 6) {
-      guides.push({ from: [0, 0.025, -0.52], to: [0, 0.025, 0.52], type: 'valley' })
+    if (activeStep === 6 && stepLinear(progress, 6) < 0.85) {
+      guides.push({ from: [0, 0.036, -0.52], to: [0, 0.036, 0.52], type: 'valley' })
     }
     if (t6 > 0) {
-      mesh = foldByPlane(mesh, [0, 0, 0], [1, 0, 0], [0, 0, 1], t6 * 165 * DEG, {
+      mesh = foldByPlane(mesh, [0, 0, 0], [1, 0, 0], [0, 0, 1], t6 * 160 * DEG, {
         liftDir: [0, 1, 0],
-        liftAmount: 0.012,
+        liftAmount: 0.024,
       })
     }
 
-    // Step 7: Pop open into the 3D pinched Fortune Teller sculpture
+    // Step 7: Symmetric 4-way 3D pinch open into sculptural Fortune Teller!
+    // Pre-split along both center creases x = 0 and z = 0 while flat, then symmetrically bend all 4 quadrants
     const t7 = stepT(progress, 7)
     if (t7 > 0) {
-      // Fold all four quadrants downward symmetrically around the center cross to form the 3D beak-like pockets
-      const pinchAngle = t7 * 52 * DEG
-      mesh = foldByPlane(mesh, [0, 0, 0], [0, 0, -1], [1, 0, 0], -pinchAngle, {})
-      mesh = foldByPlane(mesh, [0, 0, 0], [0, 0, 1], [-1, 0, 0], -pinchAngle, {})
-      mesh = foldByPlane(mesh, [0, 0, 0], [-1, 0, 0], [0, 0, -1], -pinchAngle * 0.72, {})
-      mesh = foldByPlane(mesh, [0, 0, 0], [1, 0, 0], [0, 0, 1], -pinchAngle * 0.72, {})
+      // Split cleanly along x = 0 and z = 0 with 0-angle foldByPlane calls so every face lies in one quadrant
+      mesh = foldByPlane(mesh, [0, 0, 0], [1, 0, 0], [0, 0, 1], 0)
+      mesh = foldByPlane(mesh, [0, 0, 0], [0, 0, 1], [-1, 0, 0], 0)
+
+      const pinchAng = t7 * 48 * DEG
+      mesh = {
+        faces: mesh.faces.map((f) => {
+          let cx = 0
+          let cz = 0
+          for (const v of f.verts) {
+            cx += v.pos[0]
+            cz += v.pos[2]
+          }
+          cx /= f.verts.length
+          cz /= f.verts.length
+
+          // Each quadrant folds radially downward away from center (0,0,0) with exact 4-way symmetry!
+          const sx = cx >= 0 ? 1 : -1
+          const sz = cz >= 0 ? 1 : -1
+          // Hinge axis perpendicular to radial diagonal (sx, 0, sz): (-sz, 0, sx)
+          const axis: Vec3 = [-sz, 0, sx]
+          return {
+            ...f,
+            verts: f.verts.map((v) => ({
+              pos: rotatePointAroundAxis(v.pos, [0, 0, 0], axis, -pinchAng),
+              uv: v.uv,
+            })),
+          }
+        }),
+      }
       mesh = translateMesh(mesh, [0, t7 * 0.42, 0])
     }
 

@@ -1,10 +1,15 @@
 import {
   add3,
   creasePulse,
+  cross3,
   DEG,
+  dot3,
+  easeInOutCubic,
   lerp,
   lerpVec3,
+  normalize3,
   rotatePointAroundAxis,
+  scale3,
   stepLinear,
   stepT,
   trisToFrame,
@@ -21,8 +26,22 @@ function vtx(pos: Vec3, uv: Vec2): PaperVertex {
 }
 
 /**
- * Steps 0..2: Pre-creases and smooth collapse into the 4-layered Square Base (Preliminary Base),
- * with generous layer clearance so thick paper never clips.
+ * Exact closed-form rigid origami corner C for unit vectors A, B from origin O:
+ * Guarantees |C| = sqrt(2), |C - A| = 1, |C - B| = 1 at every instant — ZERO stretching and ZERO clipping.
+ */
+function exactRigidCorner(a: Vec3, b: Vec3, crossSign: 1 | -1): Vec3 {
+  const d = Math.max(-0.99, Math.min(0.99, dot3(a, b)))
+  const k = 1 / (1 + d)
+  const inPlane = scale3(add3(a, b), k)
+  const inPlaneSq = 2 * k
+  const h = Math.sqrt(Math.max(0, 2 - inPlaneSq))
+  const perp = normalize3(cross3(a, b))
+  return add3(inPlane, scale3(perp, crossSign * h))
+}
+
+/**
+ * Steps 0..2: Pre-creases and exact 1-DOF rigid spherical collapse into the 4-layered Square Base.
+ * Every crease guide is anchored to the actual current 3D paper vertices so guides never float in air.
  */
 function buildPreliminaryPhase(progress: number): { tris: TriDef[]; guides: CreaseGuide[] } {
   const activeStep = Math.floor(Math.min(progress, 2.999))
@@ -30,20 +49,7 @@ function buildPreliminaryPhase(progress: number): { tris: TriDef[]; guides: Crea
 
   const p0 = creasePulse(stepLinear(progress, 0))
   const p1 = creasePulse(stepLinear(progress, 1))
-  const t2 = stepT(progress, 2)
-
-  if (activeStep === 0) {
-    guides.push({ from: [-1, 0.016, -1], to: [1, 0.016, 1], type: 'valley' })
-  } else if (activeStep === 1) {
-    guides.push({ from: [1, 0.016, -1], to: [-1, 0.016, 1], type: 'valley' })
-  } else if (activeStep === 2) {
-    guides.push(
-      { from: [-1, 0.016, 0], to: [1, 0.016, 0], type: 'mountain' },
-      { from: [0, 0.016, -1], to: [0, 0.016, 1], type: 'mountain' },
-      { from: [-1, 0.016, -1], to: [1, 0.016, 1], type: 'valley' },
-      { from: [1, 0.016, -1], to: [-1, 0.016, 1], type: 'valley' },
-    )
-  }
+  const t2Raw = stepLinear(progress, 2)
 
   let O: Vec3 = [0, 0, 0]
   let N: Vec3 = [0, 0, -1]
@@ -55,35 +61,101 @@ function buildPreliminaryPhase(progress: number): { tris: TriDef[]; guides: Crea
   let SE: Vec3 = [1, 0, 1]
   let SW: Vec3 = [-1, 0, 1]
 
+  // Step 0: Diagonal crease & unfold (NW-SE crease)
   if (p0 > 0) {
-    const ang = p0 * 164 * DEG
+    const ang = p0 * 165 * DEG
     const axis: Vec3 = [1, 0, 1]
     N = rotatePointAroundAxis(N, O, axis, ang)
     E = rotatePointAroundAxis(E, O, axis, ang)
     NE = rotatePointAroundAxis(NE, O, axis, ang)
   }
 
+  // Step 1: Opposite diagonal crease & unfold (NE-SW crease)
   if (p1 > 0) {
-    const ang = p1 * 164 * DEG
+    const ang = p1 * 165 * DEG
     const axis: Vec3 = [-1, 0, 1]
     E = rotatePointAroundAxis(E, O, axis, ang)
     South = rotatePointAroundAxis(South, O, axis, ang)
     SE = rotatePointAroundAxis(SE, O, axis, ang)
   }
 
-  if (t2 > 0) {
-    const lift = Math.sin(t2 * Math.PI) * 0.54
-    O = lerpVec3([0, 0, 0], [0, 0, -S], t2)
+  // Step 2: Exact 2-stage collision-free Preliminary Base collapse
+  // Stage A (0..0.68): Flat square -> exact rigid 4-pointed star (all 8 triangles preserve exact 1, 1, sqrt(2) lengths!)
+  // Stage B (0.68..1.0): Fold front (+Y) fin cleanly left (-X) and back (-Y) fin cleanly right (+X) onto exact Square Base!
+  if (t2Raw > 0) {
+    const uStar = easeInOutCubic(Math.min(t2Raw / 0.68, 1))
+    const uFlat = easeInOutCubic(Math.max((t2Raw - 0.68) / 0.32, 0))
 
-    W = lerpVec3([-1, 0, 0], [-S, -0.008, 0], t2)
-    E = lerpVec3([1, 0, 0], [S, 0.008, 0], t2)
-    N = [lerp(0, -S, t2), lift + t2 * 0.032, lerp(-1, 0, t2)]
-    South = [lerp(0, S, t2), -lift - t2 * 0.032, lerp(1, 0, t2)]
+    // Exact rigid star coordinates around O = (0, 0, 0)
+    const thetaN = uStar * (Math.PI * 0.75) // 0 -> 135° (stays strictly in y >= 0)
+    const phi = uStar * (Math.PI * 0.25) // 0 -> 45°
 
-    NW = [lerp(-1, 0, t2), lift * 0.65 + t2 * 0.022, lerp(-1, S, t2)]
-    NE = [lerp(1, 0, t2), lift * 0.85 + t2 * 0.042, lerp(-1, S, t2)]
-    SE = [lerp(1, 0, t2), -lift * 0.65 - t2 * 0.022, lerp(1, S, t2)]
-    SW = [lerp(-1, 0, t2), -lift * 0.85 - t2 * 0.042, lerp(1, S, t2)]
+    N = [0, Math.sin(thetaN), -Math.cos(thetaN)]
+    South = [0, -Math.sin(phi), Math.cos(phi)]
+    W = [-Math.cos(phi), 0, Math.sin(phi)]
+    E = [Math.cos(phi), 0, Math.sin(phi)]
+
+    // Exact rigid corners: ZERO stretching, ZERO self-intersection!
+    // Check cross directions at u=1:
+    // N x W = (+1/2, -1/2, +1/2) -> +1 pushes toward +Z!
+    // E x N = (-1/2, -1/2, +1/2) -> +1 pushes toward +Z!
+    // S x E = (+1/2, +1/2, +1/2) -> +1 pushes toward +Z!
+    // W x S = (-1/2, +1/2, +1/2) -> +1 pushes toward +Z!
+    NW = exactRigidCorner(N, W, 1)
+    NE = exactRigidCorner(E, N, 1)
+    SE = exactRigidCorner(South, E, 1)
+    SW = exactRigidCorner(W, South, 1)
+
+    // Stage B: Flatten front fin (N) left onto -X (+y clearance) and back fin (South) right onto +X (-y clearance)
+    if (uFlat > 0) {
+      const flatAng = uFlat * (Math.PI * 0.5)
+      // Rotate N around +Z axis by +90° (from +Y to -X) and lift slightly to +0.024
+      N = rotatePointAroundAxis(N, [0, 0, 0], [0, 0, 1], flatAng)
+      N = [N[0], N[1] + uFlat * 0.024, N[2]]
+      // Rotate South around +Z axis by +90° (from -Y to +X) and lower slightly to -0.024
+      South = rotatePointAroundAxis(South, [0, 0, 0], [0, 0, 1], flatAng)
+      South = [South[0], South[1] - uFlat * 0.024, South[2]]
+
+      // Give the 4 stacked bottom corners uniform parallel layer offsets (0.024 spacing!)
+      NW = [NW[0], NW[1] + uFlat * 0.012, NW[2]]
+      NE = [NE[0], NE[1] + uFlat * 0.036, NE[2]]
+      SW = [SW[0], SW[1] - uFlat * 0.012, SW[2]]
+      SE = [SE[0], SE[1] - uFlat * 0.036, SE[2]]
+      W = [W[0], W[1] - uFlat * 0.006, W[2]]
+      E = [E[0], E[1] + uFlat * 0.006, E[2]]
+    }
+
+    // Center smoothly along Z so O moves to (0, 0, -S) and bottom moves to (0, 0, +S)
+    const shiftZ = -uStar * S
+    const shift = (p: Vec3): Vec3 => [p[0], p[1], p[2] + shiftZ]
+    O = shift(O)
+    N = shift(N)
+    E = shift(E)
+    South = shift(South)
+    W = shift(W)
+    NW = shift(NW)
+    NE = shift(NE)
+    SE = shift(SE)
+    SW = shift(SW)
+  }
+
+  // Dynamic crease guides anchored directly to the real 3D paper vertices!
+  if (activeStep === 0 && stepLinear(progress, 0) < 0.85) {
+    guides.push({ from: [NW[0], NW[1] + 0.012, NW[2]], to: [SE[0], SE[1] + 0.012, SE[2]], type: 'valley' })
+  } else if (activeStep === 1 && stepLinear(progress, 1) < 0.85) {
+    guides.push({ from: [NE[0], NE[1] + 0.012, NE[2]], to: [SW[0], SW[1] + 0.012, SW[2]], type: 'valley' })
+  } else if (activeStep === 2 && t2Raw < 0.55) {
+    // Only show mountain/valley guides during early collapse, anchored strictly to actual vertices
+    guides.push(
+      { from: [O[0], O[1] + 0.014, O[2]], to: [N[0], N[1] + 0.014, N[2]], type: 'mountain' },
+      { from: [O[0], O[1] + 0.014, O[2]], to: [E[0], E[1] + 0.014, E[2]], type: 'mountain' },
+      { from: [O[0], O[1] + 0.014, O[2]], to: [South[0], South[1] + 0.014, South[2]], type: 'mountain' },
+      { from: [O[0], O[1] + 0.014, O[2]], to: [W[0], W[1] + 0.014, W[2]], type: 'mountain' },
+      { from: [O[0], O[1] + 0.014, O[2]], to: [NW[0], NW[1] + 0.014, NW[2]], type: 'valley' },
+      { from: [O[0], O[1] + 0.014, O[2]], to: [NE[0], NE[1] + 0.014, NE[2]], type: 'valley' },
+      { from: [O[0], O[1] + 0.014, O[2]], to: [SE[0], SE[1] + 0.014, SE[2]], type: 'valley' },
+      { from: [O[0], O[1] + 0.014, O[2]], to: [SW[0], SW[1] + 0.014, SW[2]], type: 'valley' },
+    )
   }
 
   const vO = vtx(O, [0.5, 0.5])
@@ -111,8 +183,8 @@ function buildPreliminaryPhase(progress: number): { tris: TriDef[]; guides: Crea
 }
 
 /**
- * Steps 3..9: Watertight Square Base -> Kite Folds -> Bird Base -> Closed 3D Paper Crane.
- * Every torso, wing, neck, head, and tail vertex shares exact crease junctions with zero gaps or z-fighting.
+ * Steps 3..9: Collision-free Square Base -> Kite Folds -> Petal Folds (Bird Base) -> Closed 3D Paper Crane.
+ * Every stacked layer maintains >= 0.022 normal separation and kite flaps unfold cleanly before petal lift.
  */
 function buildCranePhase(progress: number): { tris: TriDef[]; guides: CreaseGuide[] } {
   const activeStep = Math.floor(Math.min(progress, 9.999))
@@ -134,35 +206,37 @@ function buildCranePhase(progress: number): { tris: TriDef[]; guides: CreaseGuid
   const L: Vec3 = [-S, 0, 0]
   const R: Vec3 = [S, 0, 0]
 
-  if (activeStep === 3) {
+  // Active crease guides (only while fold is in progress, strictly aligned to paper surface)
+  if (activeStep === 3 && stepLinear(progress, 3) < 0.85) {
     guides.push(
-      { from: [KL[0], 0.055, KL[2]], to: [B[0], 0.055, B[2]], type: 'valley' },
-      { from: [KR[0], 0.055, KR[2]], to: [B[0], 0.055, B[2]], type: 'valley' },
+      { from: [KL[0], 0.056, KL[2]], to: [B[0], 0.056, B[2]], type: 'valley' },
+      { from: [KR[0], 0.056, KR[2]], to: [B[0], 0.056, B[2]], type: 'valley' },
     )
-  } else if (activeStep === 4) {
+  } else if (activeStep === 4 && stepLinear(progress, 4) < 0.85) {
     guides.push(
-      { from: [KL[0], -0.055, KL[2]], to: [B[0], -0.055, B[2]], type: 'valley' },
-      { from: [KR[0], -0.055, KR[2]], to: [B[0], -0.055, B[2]], type: 'valley' },
+      { from: [KL[0], -0.056, KL[2]], to: [B[0], -0.056, B[2]], type: 'valley' },
+      { from: [KR[0], -0.056, KR[2]], to: [B[0], -0.056, B[2]], type: 'valley' },
     )
-  } else if (activeStep === 5) {
-    guides.push({ from: [KL[0], 0.065, Z_H], to: [KR[0], 0.065, Z_H], type: 'valley' })
-  } else if (activeStep === 6) {
-    guides.push({ from: [KL[0], -0.065, Z_H], to: [KR[0], -0.065, Z_H], type: 'valley' })
+  } else if (activeStep === 5 && stepLinear(progress, 5) < 0.85) {
+    guides.push({ from: [KL[0], 0.068, Z_H], to: [KR[0], 0.068, Z_H], type: 'valley' })
+  } else if (activeStep === 6 && stepLinear(progress, 6) < 0.85) {
+    guides.push({ from: [KL[0], -0.068, Z_H], to: [KR[0], -0.068, Z_H], type: 'valley' })
   }
 
   const tris: TriDef[] = []
 
-  // Shared closed central torso coordinates (puffs out smoothly as wings spread)
-  const bodyHalfY = 0.022 + tWings * 0.145
+  // Shared closed central torso coordinates
+  const bodyHalfY = 0.024 + tWings * 0.145
   const torsoTop: Vec3 = [0, 0, lerp(T[2], Z_H - 0.12, tWings)]
   const torsoLeft: Vec3 = [lerp(KL[0], -0.34, tWings), 0, lerp(KL[2], -0.06, tWings)]
   const torsoRight: Vec3 = [lerp(KR[0], 0.34, tWings), 0, lerp(KR[2], -0.06, tWings)]
   const torsoKeel: Vec3 = [0, 0, lerp(0.14, 0.24, tNeckTail)]
 
   function addSideLayer(sideSign: 1 | -1, tKite: number, tPetal: number) {
+    // Strictly ordered parallel layer planes (zero overlap with 0.009 thick paper!)
     const yBody = sideSign * bodyHalfY
-    const yWing = sideSign * (bodyHalfY + 0.018)
-    const yFlap = sideSign * (bodyHalfY + 0.038)
+    const yWing = sideSign * (bodyHalfY + 0.022)
+    const yFlap = sideSign * (bodyHalfY + 0.044)
 
     const pTop: Vec3 = torsoTop
     const pKL: Vec3 = torsoLeft
@@ -170,20 +244,25 @@ function buildCranePhase(progress: number): { tris: TriDef[]; guides: CreaseGuid
     const pChest: Vec3 = [0, yBody, lerp(C_H[2], -0.08, tWings)]
     const pKeel: Vec3 = torsoKeel
 
-    // Outer shoulder corners (only visible before petal fold completes)
-    const pLShoulder: Vec3 = lerpVec3([L[0], yBody * 0.5, L[2]], pKL, tPetal)
-    const pRShoulder: Vec3 = lerpVec3([R[0], yBody * 0.5, R[2]], pKR, tPetal)
+    const pLShoulder: Vec3 = lerpVec3([L[0], yBody, L[2]], pKL, tPetal)
+    const pRShoulder: Vec3 = lerpVec3([R[0], yBody, R[2]], pKR, tPetal)
 
-    // Petal / Wing tip: rotates 176° up around horizontal crease Z_H during petal fold
+    // Petal / Wing lift: starts cleanly after kite flaps begin opening (no flap-through-wing collision!)
+    const uPetalLift = easeInOutCubic(Math.max((tPetal - 0.15) / 0.85, 0))
     const petalAxis: Vec3 = sideSign > 0 ? [-1, 0, 0] : [1, 0, 0]
     let wTip = rotatePointAroundAxis(
       [B[0], yWing, B[2]],
       [0, yWing, Z_H],
       petalAxis,
-      tPetal * 176 * DEG,
+      uPetalLift * 180 * DEG,
     )
+    // Keep wing slightly outside body plane when fully folded up
+    if (uPetalLift > 0.99 && tWings === 0) {
+      wTip = [wTip[0], yWing, wTip[2]]
+    }
 
-    // Kite flaps (Steps 3-4)
+    // Kite flaps: fold inward during Step 3/4, then smoothly unfold outward as petal begins lifting!
+    const kiteAngleFactor = tKite * (1 - easeInOutCubic(Math.min(tPetal / 0.35, 1)))
     const kiteAxisL: Vec3 =
       sideSign > 0 ? [KL[0] - B[0], 0, KL[2] - B[2]] : [B[0] - KL[0], 0, B[2] - KL[2]]
     const kiteAxisR: Vec3 =
@@ -193,21 +272,20 @@ function buildCranePhase(progress: number): { tris: TriDef[]; guides: CreaseGuid
       [L[0], yFlap, L[2]],
       [B[0], yFlap, B[2]],
       kiteAxisL,
-      tKite * 174 * DEG,
+      kiteAngleFactor * 180 * DEG,
     )
     const foldedR = rotatePointAroundAxis(
       [R[0], yFlap, R[2]],
       [B[0], yFlap, B[2]],
       kiteAxisR,
-      tKite * 174 * DEG,
+      kiteAngleFactor * 180 * DEG,
     )
 
-    // Wing Spread (Step 9): hinge wing cleanly outward from pKL -> pChest -> pKR
+    // Wing Spread (Step 9)
     if (tWings > 0) {
       const wingAngle = tWings * 72 * DEG
       const wingAxis: Vec3 = sideSign > 0 ? [1, 0, 0] : [-1, 0, 0]
       wTip = rotatePointAroundAxis(wTip, pChest, wingAxis, wingAngle)
-      // Gentle sweeping dihedral lift at wingtip
       wTip = add3(wTip, [0, sideSign * tWings * 0.14, tWings * 0.08])
     }
 
@@ -219,61 +297,60 @@ function buildCranePhase(progress: number): { tris: TriDef[]; guides: CreaseGuid
       }
     }
 
-    // Closed central torso diamond (upper back + lower belly — 100% solid, zero hole!)
+    // Closed central torso diamond
     push(pTop, pKL, pChest, [0.5, 0.5], [0.2, 0.7], [0.5, 0.65])
     push(pTop, pChest, pKR, [0.5, 0.5], [0.5, 0.65], [0.8, 0.7])
-    if (tPetal > 0.05) {
+    if (tPetalBack > 0.25) {
       push(pKL, pKeel, pChest, [0.2, 0.7], [0.5, 0.35], [0.5, 0.65])
       push(pChest, pKeel, pKR, [0.5, 0.65], [0.5, 0.35], [0.8, 0.7])
     }
 
-    // Outer shoulder facets before petal fold finishes
-    if (tPetal < 0.98) {
+    // Shoulders (visible before petal fold finishes)
+    if (tPetal < 0.95) {
       push(pTop, pLShoulder, pKL, [0.5, 0.5], [0.1, 0.5], [0.2, 0.7])
       push(pTop, pKR, pRShoulder, [0.5, 0.5], [0.8, 0.7], [0.9, 0.5])
     }
 
-    // Main soaring Wing (anchored cleanly to pKL, pChest, pKR so there is never a gap)
+    // Main Wing / Petal Diamond
     push(pKL, wTip, pChest, [0.2, 0.7], [0.5, 0.04], [0.5, 0.65])
     push(pChest, wTip, pKR, [0.5, 0.65], [0.5, 0.04], [0.8, 0.7])
 
-    // Kite flaps during steps 3-5
-    if (tPetal < 0.96) {
-      const bAnchor = lerpVec3([B[0], yWing, B[2]], wTip, tPetal)
-      const fL = lerpVec3(foldedL, pKL, tPetal)
-      const fR = lerpVec3(foldedR, pKR, tPetal)
-      push(pKL, fL, bAnchor, [0.2, 0.7], [0.05, 0.4], [0.5, 0.05])
-      push(pKR, bAnchor, fR, [0.8, 0.7], [0.5, 0.05], [0.95, 0.4])
+    // Kite flaps (strictly on outer plane yFlap, cleanly tucked away once petal lifts past 35%)
+    if (tPetal < 0.35) {
+      const bAnchor: Vec3 = [B[0], yFlap, B[2]]
+      const klFlap: Vec3 = [KL[0], yFlap, KL[2]]
+      const krFlap: Vec3 = [KR[0], yFlap, KR[2]]
+      push(klFlap, foldedL, bAnchor, [0.2, 0.7], [0.05, 0.4], [0.5, 0.05])
+      push(krFlap, bAnchor, foldedR, [0.8, 0.7], [0.5, 0.05], [0.95, 0.4])
     }
   }
 
   addSideLayer(1, tKiteFront, tPetalFront)
   addSideLayer(-1, tKiteBack, tPetalBack)
 
-  // Sculpted 3D Neck, Head/Beak, and Tail — anchored directly to torsoLeft / torsoRight / torsoKeel (ZERO hole!)
-  const legReveal = Math.max(tPetalFront, tPetalBack)
+  // Inner Bird Base Legs -> Sculpted 3D Neck, Head/Beak, and Tail
+  // Only appear cleanly in the central y = 0 layer once BOTH petal folds have cleared the bottom area!
+  const legReveal = easeInOutCubic(Math.max((tPetalBack - 0.35) / 0.65, 0))
   if (legReveal > 0.01) {
-    const chestF: Vec3 = [0, bodyHalfY * 0.65, lerp(0.02, 0.06, tWings)]
-    const chestB: Vec3 = [0, -bodyHalfY * 0.65, lerp(0.02, 0.06, tWings)]
+    const chestF: Vec3 = [0, bodyHalfY * 0.6, lerp(0.02, 0.06, tWings)]
+    const chestB: Vec3 = [0, -bodyHalfY * 0.6, lerp(0.02, 0.06, tWings)]
 
     // --- NECK (-X side) ---
-    // Swings smoothly from Bird Base leg (-0.12, 0, +0.92) up & out to (-0.98, 0, -0.58)
-    const neckJoint: Vec3 = lerpVec3([-0.14, 0, 0.64], [-0.88, 0, -0.56], tNeckTail)
-    const neckRidgeF: Vec3 = add3(lerpVec3(torsoLeft, neckJoint, 0.25), [0, 0.055, 0.04])
-    const neckRidgeB: Vec3 = add3(lerpVec3(torsoLeft, neckJoint, 0.25), [0, -0.055, 0.04])
+    const neckJointTarget: Vec3 = lerpVec3([-0.14, 0, 0.62], [-0.88, 0, -0.56], tNeckTail)
+    const neckJoint: Vec3 = lerpVec3([torsoLeft[0] * 0.5, 0, 0.15], neckJointTarget, legReveal)
+    const neckRidgeF: Vec3 = add3(lerpVec3(torsoLeft, neckJoint, 0.25), [0, 0.048 * legReveal, 0.04])
+    const neckRidgeB: Vec3 = add3(lerpVec3(torsoLeft, neckJoint, 0.25), [0, -0.048 * legReveal, 0.04])
 
-    // Crown & throat at neck joint (gives the head real 3D sculptural thickness & silhouette!)
-    const headCrown: Vec3 = add3(neckJoint, [0.01, 0, -0.075])
-    const headThroat: Vec3 = add3(neckJoint, [0.055, 0, 0.045])
-    const headCheekF: Vec3 = add3(neckJoint, [0.01, 0.036, 0.0])
-    const headCheekB: Vec3 = add3(neckJoint, [0.01, -0.036, 0.0])
+    const headCrown: Vec3 = add3(neckJoint, [0.01, 0, -0.075 * legReveal])
+    const headThroat: Vec3 = add3(neckJoint, [0.055 * legReveal, 0, 0.045 * legReveal])
+    const headCheekF: Vec3 = add3(neckJoint, [0.01, 0.036 * legReveal, 0.0])
+    const headCheekB: Vec3 = add3(neckJoint, [0.01, -0.036 * legReveal, 0.0])
 
-    // Beak tip: starts aligned with neck extension, bends crisply forward/down in Step 8 (tHead)
-    const straightTip: Vec3 = lerpVec3([-0.1, 0, 0.96], [-1.06, 0, -0.76], tNeckTail)
+    const straightTipTarget: Vec3 = lerpVec3([-0.1, 0, 0.94], [-1.06, 0, -0.76], tNeckTail)
+    const straightTip: Vec3 = lerpVec3([torsoLeft[0] * 0.4, 0, 0.2], straightTipTarget, legReveal)
     const bentBeakTip: Vec3 = add3(neckJoint, [-0.26, 0, 0.09])
     const beakTip: Vec3 = lerpVec3(straightTip, bentBeakTip, tHead)
 
-    // Left/Front & Right/Back neck walls — seamlessly stitched to torsoLeft & torsoKeel
     tris.push(
       // Front side of neck
       { a: vtx(torsoLeft, [0.25, 0.6]), b: vtx(headCrown, [0.15, 0.15]), c: vtx(neckRidgeF, [0.3, 0.45]) },
@@ -289,7 +366,7 @@ function buildCranePhase(progress: number): { tris: TriDef[]; guides: CreaseGuid
       { a: vtx(neckRidgeB, [0.3, 0.45]), b: vtx(headThroat, [0.22, 0.2]), c: vtx(headCheekB, [0.18, 0.18]) },
       { a: vtx(torsoLeft, [0.25, 0.6]), b: vtx(chestB, [0.45, 0.55]), c: vtx(neckRidgeB, [0.3, 0.45]) },
       { a: vtx(chestB, [0.45, 0.55]), b: vtx(torsoKeel, [0.45, 0.35]), c: vtx(neckRidgeB, [0.3, 0.45]) },
-      // Sculpted 3D origami Head & Beak (4 crisp facets so it reads clearly from every angle!)
+      // Sculpted 3D origami Head & Beak
       { a: vtx(headCrown, [0.15, 0.15]), b: vtx(beakTip, [0.04, 0.04]), c: vtx(headCheekF, [0.18, 0.18]) },
       { a: vtx(headCheekF, [0.18, 0.18]), b: vtx(beakTip, [0.04, 0.04]), c: vtx(headThroat, [0.22, 0.2]) },
       { a: vtx(headCrown, [0.15, 0.15]), b: vtx(headCheekB, [0.18, 0.18]), c: vtx(beakTip, [0.04, 0.04]) },
@@ -297,18 +374,16 @@ function buildCranePhase(progress: number): { tris: TriDef[]; guides: CreaseGuid
     )
 
     // --- TAIL (+X side) ---
-    // Swings smoothly from Bird Base leg (+0.10, 0, +0.96) up & back to (+1.02, 0, -0.58)
-    const tailTip: Vec3 = lerpVec3([0.1, 0, 0.96], [1.02, 0, -0.56], tNeckTail)
-    const tailRidgeF: Vec3 = add3(lerpVec3(torsoRight, tailTip, 0.24), [0, 0.055, 0.04])
-    const tailRidgeB: Vec3 = add3(lerpVec3(torsoRight, tailTip, 0.24), [0, -0.055, 0.04])
+    const tailTipTarget: Vec3 = lerpVec3([0.1, 0, 0.94], [1.02, 0, -0.56], tNeckTail)
+    const tailTip: Vec3 = lerpVec3([torsoRight[0] * 0.4, 0, 0.2], tailTipTarget, legReveal)
+    const tailRidgeF: Vec3 = add3(lerpVec3(torsoRight, tailTip, 0.24), [0, 0.048 * legReveal, 0.04])
+    const tailRidgeB: Vec3 = add3(lerpVec3(torsoRight, tailTip, 0.24), [0, -0.048 * legReveal, 0.04])
 
     tris.push(
-      // Front side of tail
       { a: vtx(torsoRight, [0.75, 0.6]), b: vtx(tailRidgeF, [0.7, 0.45]), c: vtx(tailTip, [0.96, 0.04]) },
       { a: vtx(torsoKeel, [0.55, 0.35]), b: vtx(tailTip, [0.96, 0.04]), c: vtx(tailRidgeF, [0.7, 0.45]) },
       { a: vtx(torsoRight, [0.75, 0.6]), b: vtx(chestF, [0.55, 0.55]), c: vtx(tailRidgeF, [0.7, 0.45]) },
       { a: vtx(chestF, [0.55, 0.55]), b: vtx(torsoKeel, [0.55, 0.35]), c: vtx(tailRidgeF, [0.7, 0.45]) },
-      // Back side of tail
       { a: vtx(torsoRight, [0.75, 0.6]), b: vtx(tailTip, [0.96, 0.04]), c: vtx(tailRidgeB, [0.7, 0.45]) },
       { a: vtx(torsoKeel, [0.55, 0.35]), b: vtx(tailRidgeB, [0.7, 0.45]), c: vtx(tailTip, [0.96, 0.04]) },
       { a: vtx(torsoRight, [0.75, 0.6]), b: vtx(tailRidgeB, [0.7, 0.45]), c: vtx(chestB, [0.55, 0.55]) },
@@ -316,7 +391,7 @@ function buildCranePhase(progress: number): { tris: TriDef[]; guides: CreaseGuid
     )
   }
 
-  // Smoothly raise the crane upright and turn slightly into a graceful 3/4 view during Steps 7..9
+  // Smoothly stand crane upright during Steps 7..9
   const standAngle = tNeckTail * 86 * DEG
   const yawAngle = tWings * 24 * DEG
   const hoverY = tNeckTail * 0.14 + tWings * 0.04

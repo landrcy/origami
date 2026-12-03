@@ -3,8 +3,10 @@ import {
   DEG,
   foldByPlane,
   lerp,
+  lerpVec3,
   meshToFrame,
   rotatePointAroundAxis,
+  stepLinear,
   stepT,
   translateMesh,
   trisToFrame,
@@ -12,51 +14,49 @@ import {
 import type { PaperVertex, TriDef } from '../meshOps'
 import type { CreaseGuide, OrigamiModel, Vec2, Vec3 } from '../types'
 
-const W = 0.72 // half-width of classic boat sheet
-const H = 1.0 // half-height of classic boat sheet
+const W = 0.72
+const H = 1.0
 
 function vtx(pos: Vec3, uv: Vec2): PaperVertex {
   return { pos, uv }
 }
 
 /**
- * Steps 0-3: Exact planar folding of the Paper Hat from a rectangular sheet.
+ * Steps 0-3: Exact 180° parallel folding of the Paper Hat from a rectangular sheet.
  */
 function buildHatPhase(progress: number) {
   let mesh = createSheetMesh(W, H, false)
   const guides: CreaseGuide[] = []
   const activeStep = Math.floor(Math.min(progress, 3.999))
 
-  // Step 0: Book fold top half (z < 0) down onto bottom half (z > 0)
+  // Step 0: Book fold top half down onto bottom half
   const t0 = stepT(progress, 0)
-  if (activeStep === 0) {
-    guides.push({ from: [-W, 0.01, 0], to: [W, 0.01, 0], type: 'valley' })
+  if (activeStep === 0 && stepLinear(progress, 0) < 0.85) {
+    guides.push({ from: [-W, 0.014, 0], to: [W, 0.014, 0], type: 'valley' })
   }
   if (t0 > 0) {
-    mesh = foldByPlane(mesh, [0, 0, 0], [0, 0, -1], [1, 0, 0], t0 * 178.5 * DEG, {
+    mesh = foldByPlane(mesh, [0, 0, 0], [0, 0, -1], [1, 0, 0], t0 * Math.PI, {
       retag: 'front',
       liftDir: [0, 1, 0],
-      liftAmount: 0.02,
+      liftAmount: 0.022,
     })
   }
 
   // Step 1: Fold top-left and top-right corners down to meet along x = 0
   const t1 = stepT(progress, 1)
-  if (activeStep === 1) {
+  if (activeStep === 1 && stepLinear(progress, 1) < 0.85) {
     guides.push(
-      { from: [0, 0.032, 0], to: [-W, 0.032, W], type: 'valley' },
-      { from: [0, 0.032, 0], to: [W, 0.032, W], type: 'valley' },
+      { from: [0, 0.036, 0], to: [-W, 0.036, W], type: 'valley' },
+      { from: [0, 0.036, 0], to: [W, 0.036, W], type: 'valley' },
     )
   }
   if (t1 > 0) {
-    // Left corner (-W, 0) -> (0, W)
-    mesh = foldByPlane(mesh, [0, 0, 0], [-1, 0, -1], [1, 0, -1], t1 * 178 * DEG, {
+    mesh = foldByPlane(mesh, [0, 0, 0], [-1, 0, -1], [1, 0, -1], t1 * Math.PI, {
       retag: 'roofL',
       liftDir: [0, 1, 0],
       liftAmount: 0.022,
     })
-    // Right corner (+W, 0) -> (0, W)
-    mesh = foldByPlane(mesh, [0, 0, 0], [1, 0, -1], [1, 0, 1], t1 * 178 * DEG, {
+    mesh = foldByPlane(mesh, [0, 0, 0], [1, 0, -1], [1, 0, 1], t1 * Math.PI, {
       retag: 'roofR',
       liftDir: [0, 1, 0],
       liftAmount: 0.022,
@@ -65,33 +65,32 @@ function buildHatPhase(progress: number) {
 
   // Step 2: Fold front bottom brim (z > W) up over triangle
   const t2 = stepT(progress, 2)
-  if (activeStep === 2) {
-    guides.push({ from: [-W, 0.052, W], to: [W, 0.052, W], type: 'valley' })
+  if (activeStep === 2 && stepLinear(progress, 2) < 0.85) {
+    guides.push({ from: [-W, 0.058, W], to: [W, 0.058, W], type: 'valley' })
   }
   if (t2 > 0) {
-    mesh = foldByPlane(mesh, [0, 0, W], [0, 0, 1], [-1, 0, 0], t2 * 178 * DEG, {
+    mesh = foldByPlane(mesh, [0, 0, W], [0, 0, 1], [-1, 0, 0], t2 * Math.PI, {
       filter: (f) => f.tag === 'front',
       retag: 'brimFront',
       liftDir: [0, 1, 0],
-      liftAmount: 0.024,
+      liftAmount: 0.044, // Clears roofL/roofR layers cleanly
     })
   }
 
-  // Step 3: Mountain fold back bottom brim (z > W) up behind triangle -> Paper Hat!
+  // Step 3: Mountain fold back bottom brim up behind triangle -> Paper Hat!
   const t3 = stepT(progress, 3)
-  if (activeStep === 3) {
-    guides.push({ from: [-W, -0.022, W], to: [W, -0.022, W], type: 'mountain' })
+  if (activeStep === 3 && stepLinear(progress, 3) < 0.85) {
+    guides.push({ from: [-W, -0.024, W], to: [W, -0.024, W], type: 'mountain' })
   }
   if (t3 > 0) {
-    mesh = foldByPlane(mesh, [0, 0, W], [0, 0, 1], [-1, 0, 0], -t3 * 178 * DEG, {
+    mesh = foldByPlane(mesh, [0, 0, W], [0, 0, 1], [-1, 0, 0], -t3 * Math.PI, {
       filter: (f) => f.tag === 'base',
       retag: 'brimBack',
       liftDir: [0, -1, 0],
-      liftAmount: 0.024,
+      liftAmount: 0.022,
     })
   }
 
-  // Center vertically as it folds
   const shiftZ = -t0 * 0.42
   mesh = translateMesh(mesh, [0, 0, shiftZ])
   const shiftedGuides = guides.map((g) => ({
@@ -104,82 +103,75 @@ function buildHatPhase(progress: number) {
 }
 
 /**
- * Steps 4-7: Exact continuous kinematic transition from the Paper Hat -> Diamond -> Smaller Triangle -> 3D Paper Boat!
+ * Steps 4-7: Seamless transition from Paper Hat (at tOpenDiamond = 0) -> Diamond -> Triangle -> 3D Paper Boat!
  */
 function buildBoatPhase(progress: number) {
   const activeStep = Math.floor(Math.min(progress, 7.999))
   const guides: CreaseGuide[] = []
 
-  const tOpenDiamond = stepT(progress, 4) // Open hat into diamond
-  const tFoldFrontUp = stepT(progress, 5) // Fold front bottom point up
-  const tFoldBackUp = stepT(progress, 6) // Fold back bottom point up
-  const tPullBoat = stepT(progress, 7) // Pull sides apart -> 3D Boat!
+  const tOpenDiamond = stepT(progress, 4)
+  const tFoldFrontUp = stepT(progress, 5)
+  const tFoldBackUp = stepT(progress, 6)
+  const tPullBoat = stepT(progress, 7)
 
-  // At tOpenDiamond = 0, the Paper Hat sits in XZ plane centered at z = -0.42:
-  // Apex = (0, 0, -0.42), Left/Right = (±W, 0, W - 0.42 = 0.30)
-  // As tOpenDiamond goes 0 -> 1, the hat opens into a diamond of half-diag D = 0.62:
-  // Top = (0, 0, -0.42), Left/Right = (±0.62, 0, 0.20), Bottom = (0, 0, 0.82)
   const zTop = -0.42
-  const zMid = lerp(W - 0.42, 0.16, tOpenDiamond)
-  const zBot = lerp(W - 0.42, 0.74, tOpenDiamond)
+  const zHatBase = W - 0.42 // 0.30 (matches buildHatPhase end exactly!)
+  const zMid = lerp(zHatBase, 0.16, tOpenDiamond)
+  const zBot = lerp(zHatBase, 0.74, tOpenDiamond)
   const halfSpan = lerp(W, 0.58, tOpenDiamond)
-  const openLift = Math.sin(tOpenDiamond * Math.PI) * 0.38
+  const openLift = Math.sin(tOpenDiamond * Math.PI) * 0.34
 
-  if (activeStep === 5) {
-    guides.push({ from: [-halfSpan, 0.025, zMid], to: [halfSpan, 0.025, zMid], type: 'valley' })
-  } else if (activeStep === 6) {
-    guides.push({ from: [-halfSpan, -0.025, zMid], to: [halfSpan, -0.025, zMid], type: 'mountain' })
+  if (activeStep === 5 && stepLinear(progress, 5) < 0.85) {
+    guides.push({ from: [-halfSpan, 0.052, zMid], to: [halfSpan, 0.052, zMid], type: 'valley' })
+  } else if (activeStep === 6 && stepLinear(progress, 6) < 0.85) {
+    guides.push({ from: [-halfSpan, -0.052, zMid], to: [halfSpan, -0.052, zMid], type: 'mountain' })
   }
 
   const tris: TriDef[] = []
 
-  // Central Sail / Mast (emerges cleanly in the center of the boat when sides pull apart)
+  // Central Sail / Mast — front/back lower edges open symmetrically with the diamond mouth (ZERO air gap!)
   const sailTop: Vec3 = [0, 0, lerp(zTop, zTop - 0.08, tPullBoat)]
   const sailL: Vec3 = [lerp(-halfSpan, -0.34, tPullBoat), 0, lerp(zMid, zMid + 0.16, tPullBoat)]
   const sailR: Vec3 = [lerp(halfSpan, 0.34, tPullBoat), 0, lerp(zMid, zMid + 0.16, tPullBoat)]
-  const sailBaseF: Vec3 = [0, 0.018 + tPullBoat * 0.14, zMid + 0.16 * tPullBoat]
-  const sailBaseB: Vec3 = [0, -0.018 - tPullBoat * 0.14, zMid + 0.16 * tPullBoat]
+  const sailBaseF: Vec3 = [0, 0.016 + openLift * 0.5 + tPullBoat * 0.12, zMid + 0.16 * tPullBoat]
+  const sailBaseB: Vec3 = [0, -0.016 - openLift * 0.5 - tPullBoat * 0.12, zMid + 0.16 * tPullBoat]
 
-  // Front sail face
   tris.push(
     { a: vtx(sailTop, [0.5, 0.9]), b: vtx(sailL, [0.2, 0.5]), c: vtx(sailBaseF, [0.5, 0.5]) },
     { a: vtx(sailTop, [0.5, 0.9]), b: vtx(sailBaseF, [0.5, 0.5]), c: vtx(sailR, [0.8, 0.5]) },
-  )
-  // Back sail face
-  tris.push(
     { a: vtx(sailTop, [0.5, 0.9]), b: vtx(sailBaseB, [0.5, 0.5]), c: vtx(sailL, [0.2, 0.5]) },
     { a: vtx(sailTop, [0.5, 0.9]), b: vtx(sailR, [0.8, 0.5]), c: vtx(sailBaseB, [0.5, 0.5]) },
   )
 
-  // Front & Back outer flaps (become the Boat's Hull walls as they pull outward in Step 7!)
+  // Outer Hull walls (stitched directly to sailL, sailR, and sailBaseF/B during diamond open!)
   function addHullSide(sideSign: 1 | -1, tFoldUp: number) {
-    const yOff = sideSign * 0.032
+    const yOff = sideSign * 0.04
     const foldAxis: Vec3 = sideSign > 0 ? [-1, 0, 0] : [1, 0, 0]
+    const hingeMid: Vec3 = sideSign > 0 ? sailBaseF : sailBaseB
 
-    // Bottom point of diamond before folding up
-    const rawBot: Vec3 = [0, yOff + sideSign * openLift, zBot]
-    // Rotate bottom tip up to meet top apex during Step 5 (front) or Step 6 (back)
-    let tipUp = rotatePointAroundAxis(rawBot, [0, yOff, zMid], foldAxis, tFoldUp * 176 * DEG)
+    const rawBot: Vec3 = [0, yOff + sideSign * openLift * 0.55, zBot]
+    let tipUp = rotatePointAroundAxis(rawBot, [0, yOff, zMid], foldAxis, tFoldUp * Math.PI)
+    if (tFoldUp > 0 && tPullBoat === 0) {
+      tipUp = [tipUp[0], tipUp[1] + sideSign * tFoldUp * 0.018, tipUp[2]]
+    }
 
-    // Left & right gunwale corners
-    let gunL: Vec3 = [-halfSpan, yOff, zMid]
-    let gunR: Vec3 = [halfSpan, yOff, zMid]
-    let keelL: Vec3 = [-halfSpan * 0.52, yOff, zMid + 0.14]
-    let keelR: Vec3 = [halfSpan * 0.52, yOff, zMid + 0.14]
-    let keelC: Vec3 = [0, yOff, zMid + 0.18]
+    let gunL: Vec3 = lerpVec3(sailL, [-halfSpan, yOff, zMid], tFoldUp)
+    let gunR: Vec3 = lerpVec3(sailR, [halfSpan, yOff, zMid], tFoldUp)
+    const keelDrop = tOpenDiamond * 0.14
+    let keelL: Vec3 = [-halfSpan * 0.52, hingeMid[1] * 0.6 + yOff * 0.4, zMid + keelDrop]
+    let keelR: Vec3 = [halfSpan * 0.52, hingeMid[1] * 0.6 + yOff * 0.4, zMid + keelDrop]
+    let keelC: Vec3 = [0, hingeMid[1] * 0.85 + yOff * 0.15, zMid + keelDrop * 1.25]
 
-    // Step 7: Pull left and right hull bows outward into a crisp 3D origami boat hull!
     if (tPullBoat > 0) {
-      const hullDepth = sideSign * tPullBoat * 0.36
+      const hullDepth = sideSign * (0.04 + tPullBoat * 0.34)
       const bowX = lerp(halfSpan, 1.08, tPullBoat)
       const bowZ = lerp(zMid, zTop + 0.16, tPullBoat)
-      gunL = [-bowX, sideSign * 0.02, bowZ]
-      gunR = [bowX, sideSign * 0.02, bowZ]
+      gunL = [-bowX, sideSign * 0.024, bowZ]
+      gunR = [bowX, sideSign * 0.024, bowZ]
 
-      // Upper hull rim flares outward in ±Y (which becomes ±Z width once stood upright!)
       tipUp = [0, hullDepth, lerp(tipUp[2], zMid - 0.14, tPullBoat)]
-      keelL = [-0.62 * tPullBoat - halfSpan * 0.52 * (1 - tPullBoat), hullDepth * 0.45, zMid + 0.24]
-      keelR = [0.62 * tPullBoat + halfSpan * 0.52 * (1 - tPullBoat), hullDepth * 0.45, zMid + 0.24]
+      keelL = [-lerp(halfSpan * 0.52, 0.62, tPullBoat), hullDepth * 0.45, zMid + 0.24]
+      keelR = [lerp(halfSpan * 0.52, 0.62, tPullBoat), hullDepth * 0.45, zMid + 0.24]
       keelC = [0, hullDepth * 0.55, zMid + 0.28]
     }
 
@@ -191,7 +183,14 @@ function buildBoatPhase(progress: number) {
       }
     }
 
-    // Outer hull faces
+    // Bridge between sail base hinge and keel during diamond open so the middle stays 100% sealed
+    if (tFoldUp < 0.99) {
+      push(gunL, keelL, hingeMid, [0.05, 0.45], [0.25, 0.25], [0.5, 0.5])
+      push(hingeMid, keelL, keelC, [0.5, 0.5], [0.25, 0.25], [0.5, 0.25])
+      push(hingeMid, keelC, keelR, [0.5, 0.5], [0.5, 0.25], [0.75, 0.25])
+      push(hingeMid, keelR, gunR, [0.5, 0.5], [0.75, 0.25], [0.95, 0.45])
+    }
+
     push(gunL, keelL, tipUp, [0.05, 0.2], [0.25, 0.05], [0.5, 0.45])
     push(keelL, keelC, tipUp, [0.25, 0.05], [0.5, 0.05], [0.5, 0.45])
     push(keelC, keelR, tipUp, [0.5, 0.05], [0.75, 0.05], [0.5, 0.45])
@@ -201,7 +200,6 @@ function buildBoatPhase(progress: number) {
   addHullSide(1, tFoldFrontUp)
   addHullSide(-1, tFoldBackUp)
 
-  // Stand the finished Paper Boat upright on its keel during Step 7!
   if (tPullBoat > 0) {
     const standAng = tPullBoat * 88 * DEG
     const liftY = tPullBoat * 0.36
