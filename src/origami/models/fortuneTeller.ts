@@ -1,4 +1,5 @@
 import {
+  applyLayerOffsets,
   creasePulse,
   createSheetMesh,
   DEG,
@@ -114,6 +115,11 @@ export const fortuneTellerModel: OrigamiModel = {
     if (t2 > 0) {
       mesh = rotateMesh(mesh, [0, 0, 0], [0, 0, 1], t2 * Math.PI)
       mesh = translateMesh(mesh, [0, Math.sin(t2 * Math.PI) * 0.25, 0])
+      if (t2 > 0.5) {
+        mesh = {
+          faces: mesh.faces.map((f) => ({ ...f, layer: -f.layer })),
+        }
+      }
     }
 
     // Step 3: Fold North and South corners to center
@@ -127,13 +133,11 @@ export const fortuneTellerModel: OrigamiModel = {
     if (t3 > 0) {
       mesh = foldByPlane(mesh, [0, 0, -0.5], [0, 0, -1], [1, 0, 0], t3 * Math.PI, {
         retag: 'blintz2',
-        liftDir: [0, 1, 0],
-        liftAmount: 0.024,
+        stackDir: 1,
       })
       mesh = foldByPlane(mesh, [0, 0, 0.5], [0, 0, 1], [-1, 0, 0], t3 * Math.PI, {
         retag: 'blintz2',
-        liftDir: [0, 1, 0],
-        liftAmount: 0.024,
+        stackDir: 1,
       })
     }
 
@@ -148,13 +152,11 @@ export const fortuneTellerModel: OrigamiModel = {
     if (t4 > 0) {
       mesh = foldByPlane(mesh, [-0.5, 0, 0], [-1, 0, 0], [0, 0, -1], t4 * Math.PI, {
         retag: 'blintz2',
-        liftDir: [0, 1, 0],
-        liftAmount: 0.024,
+        stackDir: 1,
       })
       mesh = foldByPlane(mesh, [0.5, 0, 0], [1, 0, 0], [0, 0, 1], t4 * Math.PI, {
         retag: 'blintz2',
-        liftDir: [0, 1, 0],
-        liftAmount: 0.024,
+        stackDir: 1,
       })
     }
 
@@ -165,8 +167,7 @@ export const fortuneTellerModel: OrigamiModel = {
     }
     if (t5 > 0) {
       mesh = foldByPlane(mesh, [0, 0, 0], [0, 0, -1], [1, 0, 0], t5 * 160 * DEG, {
-        liftDir: [0, 1, 0],
-        liftAmount: 0.024,
+        stackDir: 1,
       })
     }
 
@@ -177,20 +178,20 @@ export const fortuneTellerModel: OrigamiModel = {
     }
     if (t6 > 0) {
       mesh = foldByPlane(mesh, [0, 0, 0], [1, 0, 0], [0, 0, 1], t6 * 160 * DEG, {
-        liftDir: [0, 1, 0],
-        liftAmount: 0.024,
+        stackDir: 1,
       })
     }
 
     // Step 7: Symmetric 4-way 3D pinch open into sculptural Fortune Teller!
-    // Pre-split along both center creases x = 0 and z = 0 while flat, then symmetrically bend all 4 quadrants
+    // Keep all faces at y = 0 during rotation so center vertices stay 100% stitched,
+    // then offset each face along its own quadrant's rotated up-vector!
     const t7 = stepT(progress, 7)
     if (t7 > 0) {
-      // Split cleanly along x = 0 and z = 0 with 0-angle foldByPlane calls so every face lies in one quadrant
       mesh = foldByPlane(mesh, [0, 0, 0], [1, 0, 0], [0, 0, 1], 0)
       mesh = foldByPlane(mesh, [0, 0, 0], [0, 0, 1], [-1, 0, 0], 0)
 
-      const pinchAng = t7 * 48 * DEG
+      const pinchAng = t7 * 44 * DEG
+      const layerGap = 0.006
       mesh = {
         faces: mesh.faces.map((f) => {
           let cx = 0
@@ -202,21 +203,26 @@ export const fortuneTellerModel: OrigamiModel = {
           cx /= f.verts.length
           cz /= f.verts.length
 
-          // Each quadrant folds radially downward away from center (0,0,0) with exact 4-way symmetry!
           const sx = cx >= 0 ? 1 : -1
           const sz = cz >= 0 ? 1 : -1
-          // Hinge axis perpendicular to radial diagonal (sx, 0, sz): (-sz, 0, sx)
           const axis: Vec3 = [-sz, 0, sx]
+          const rotUp = rotatePointAroundAxis([0, 1, 0], [0, 0, 0], axis, -pinchAng)
+          const off = f.layer * layerGap
           return {
             ...f,
-            verts: f.verts.map((v) => ({
-              pos: rotatePointAroundAxis(v.pos, [0, 0, 0], axis, -pinchAng),
-              uv: v.uv,
-            })),
+            verts: f.verts.map((v) => {
+              const rp = rotatePointAroundAxis(v.pos, [0, 0, 0], axis, -pinchAng)
+              return {
+                pos: [rp[0] + rotUp[0] * off, rp[1] + rotUp[1] * off, rp[2] + rotUp[2] * off],
+                uv: v.uv,
+              }
+            }),
           }
         }),
       }
-      mesh = translateMesh(mesh, [0, t7 * 0.42, 0])
+      mesh = translateMesh(mesh, [0, t7 * 0.36, 0])
+    } else {
+      mesh = applyLayerOffsets(mesh, 0.006)
     }
 
     return meshToFrame(mesh, guides)

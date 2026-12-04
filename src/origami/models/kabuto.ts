@@ -1,4 +1,5 @@
 import {
+  applyLayerOffsets,
   createSheetMesh,
   DEG,
   foldByPlane,
@@ -209,6 +210,8 @@ export const kabutoModel: OrigamiModel = {
         liftAmount: 0.022,
       })
     }
+
+    mesh = applyLayerOffsets(mesh, 0.008)
 
     const centerZShift = -t0 * 0.42
     mesh = translateMesh(mesh, [0, 0, centerZShift])

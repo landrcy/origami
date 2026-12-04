@@ -1,11 +1,13 @@
+import { airplaneModel } from './airplane'
+import { cupModel } from './cup'
 import { fortuneTellerModel } from './fortuneTeller'
-import { kabutoModel } from './kabuto'
-import { LIBRARY_MODELS } from './library'
+import { foxModel } from './fox'
 import type { OrigamiModel } from '../types'
 
 export const STARTER_MODELS: OrigamiModel[] = [
-  ...LIBRARY_MODELS,
-  kabutoModel,
+  airplaneModel,
+  foxModel,
+  cupModel,
   fortuneTellerModel,
 ]
 

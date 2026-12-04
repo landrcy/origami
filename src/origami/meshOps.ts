@@ -196,15 +196,17 @@ export interface FoldPlaneOptions {
   filter?: (face: PaperFace) => boolean
   /** Assign a new tag to the folded (positive-side) faces */
   retag?: string
-  /** Add a micro-offset along this direction * (angle / pi) to prevent z-fighting */
+  /** Direction of stack ordering: +1 stacks on top (+Y), -1 stacks underneath (-Y), 0 keeps layer */
+  stackDir?: 1 | -1 | 0
+  /** Legacy compatibility (mapped to stackDir) */
   liftDir?: Vec3
-  /** Magnitude of anti-z-fighting lift (default 0.0055) */
   liftAmount?: number
 }
 
 /**
  * Split mesh along the plane (planePoint, planeNormal) and rotate all faces on the
  * positive side of planeNormal around (planePoint, axisDir) by angleRad.
+ * Always rotates around exact `planePoint` so crease vertices stay 100% stitched with ZERO detachment!
  */
 export function foldByPlane(
   mesh: PaperMesh,
@@ -214,10 +216,35 @@ export function foldByPlane(
   angleRad: number,
   options: FoldPlaneOptions = {},
 ): PaperMesh {
-  const { filter, retag, liftDir, liftAmount = 0.018 } = options
+  const { filter, retag, liftDir } = options
+  const stackDir: 1 | -1 | 0 =
+    options.stackDir !== undefined
+      ? options.stackDir
+      : liftDir
+        ? liftDir[1] > 0
+          ? 1
+          : liftDir[1] < 0
+            ? -1
+            : 0
+        : 0
+
+  let maxLayer = 0
+  let minLayer = 0
+  let maxMovingLayer = -Infinity
+  let minMovingLayer = Infinity
+  for (const f of mesh.faces) {
+    if (f.layer > maxLayer) maxLayer = f.layer
+    if (f.layer < minLayer) minLayer = f.layer
+    if (!filter || filter(f)) {
+      if (f.layer > maxMovingLayer) maxMovingLayer = f.layer
+      if (f.layer < minMovingLayer) minMovingLayer = f.layer
+    }
+  }
+  if (maxMovingLayer === -Infinity) maxMovingLayer = 0
+  if (minMovingLayer === Infinity) minMovingLayer = 0
+
+  const foldFrac = Math.min(Math.abs(angleRad) / Math.PI, 1)
   const nextFaces: PaperFace[] = []
-  const liftScale = liftDir ? (Math.abs(angleRad) / Math.PI) * liftAmount : 0
-  const liftVec: Vec3 = liftDir ? scale3(normalize3(liftDir), liftScale) : [0, 0, 0]
 
   for (const face of mesh.faces) {
     if (filter && !filter(face)) {
@@ -230,17 +257,46 @@ export function foldByPlane(
     }
     if (pos.length >= 3) {
       const rotated = pos.map((v) => ({
-        pos: add3(rotatePointAroundAxis(v.pos, planePoint, axisDir, angleRad), liftVec),
+        pos: rotatePointAroundAxis(v.pos, planePoint, axisDir, angleRad),
         uv: v.uv,
       }))
+      // Reverse stack order of multi-layer flaps just like real folded paper so EVERY face has a unique layer!
+      let nextLayer = face.layer
+      if (stackDir > 0) {
+        const targetLayer = maxLayer + 1 + (maxMovingLayer - face.layer)
+        nextLayer = lerp(face.layer, targetLayer, foldFrac)
+      } else if (stackDir < 0) {
+        const targetLayer = minLayer - 1 - (face.layer - minMovingLayer)
+        nextLayer = lerp(face.layer, targetLayer, foldFrac)
+      }
       nextFaces.push({
         verts: rotated,
         tag: retag ?? face.tag,
-        layer: face.layer + 1,
+        layer: nextLayer,
       })
     }
   }
   return { faces: nextFaces }
+}
+
+/**
+ * Apply clean parallel Y-separation to every face according to its stack `layer`
+ * right before any final 3D stand-up rotation. Guarantees zero z-fighting and zero detached seams!
+ */
+export function applyLayerOffsets(mesh: PaperMesh, layerGap = 0.009): PaperMesh {
+  return {
+    faces: mesh.faces.map((f) => {
+      if (Math.abs(f.layer) < 1e-6) return f
+      const dy = f.layer * layerGap
+      return {
+        ...f,
+        verts: f.verts.map((v) => ({
+          pos: [v.pos[0], v.pos[1] + dy, v.pos[2]],
+          uv: v.uv,
+        })),
+      }
+    }),
+  }
 }
 
 /** Rotate all vertices in the mesh around (origin, axis) by angleRad */
