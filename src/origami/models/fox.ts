@@ -127,11 +127,11 @@ export const foxModel: OrigamiModel = {
     const centerZShift = -t0 * 0.42
     mesh = translateMesh(mesh, [0, 0, centerZShift])
 
-    // Step 4: Stand upright cleanly framed in viewport
+    // Step 4: Tilt gently upright so both ears and the white snout stay cleanly centered in frame
     const t4 = stepT(progress, 4)
     if (t4 > 0) {
-      mesh = rotateMesh(mesh, [0, 0, 0.2], [1, 0, 0], t4 * 70 * DEG)
-      mesh = translateMesh(mesh, [0, -t4 * 0.06, 0])
+      mesh = rotateMesh(mesh, [0, 0, 0.1], [1, 0, 0], t4 * 42 * DEG)
+      mesh = translateMesh(mesh, [0, -t4 * 0.12, t4 * 0.15])
     }
 
     const shiftedGuides = guides.map((g) => ({
