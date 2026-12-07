@@ -1,16 +1,16 @@
 import { airplaneModel } from './airplane'
+import { boatModel } from './boat'
+import { butterflyModel } from './butterfly'
 import { craneModel } from './crane'
-import { cupModel } from './cup'
-import { envelopeModel } from './envelope'
-import { foxModel } from './fox'
+import { kabutoModel } from './kabuto'
 import type { OrigamiModel } from '../types'
 
 export const STARTER_MODELS: OrigamiModel[] = [
   craneModel,
+  boatModel,
+  kabutoModel,
+  butterflyModel,
   airplaneModel,
-  cupModel,
-  foxModel,
-  envelopeModel,
 ]
 
 export { parseFoldFile } from './foldParser'
