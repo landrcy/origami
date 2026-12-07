@@ -73,14 +73,15 @@ function buildSquareBasePhase(progress: number) {
 
   mesh = applyLayerOffsets(mesh, 0.008)
 
-  // Center the diamond smoothly to Top=(0,-H), Left=(-H,0), Right=(+H,0), Bottom=(0,+H) by progress = 2.0
+  // Center the diamond smoothly in BOTH Z and Y so progress = 1.999 matches progress = 2.001 seamlessly!
   const shiftZ = -t0 * 0.42 - t1 * (H - 0.42)
-  mesh = translateMesh(mesh, [0, 0, shiftZ])
+  const shiftY = -t1 * 0.016
+  mesh = translateMesh(mesh, [0, shiftY, shiftZ])
 
   const shiftedGuides = guides.map((g) => ({
     ...g,
-    from: [g.from[0], g.from[1], g.from[2] + shiftZ] as Vec3,
-    to: [g.to[0], g.to[1], g.to[2] + shiftZ] as Vec3,
+    from: [g.from[0], g.from[1] + shiftY, g.from[2] + shiftZ] as Vec3,
+    to: [g.to[0], g.to[1] + shiftY, g.to[2] + shiftZ] as Vec3,
   }))
 
   return meshToFrame(mesh, shiftedGuides)
@@ -88,15 +89,7 @@ function buildSquareBasePhase(progress: number) {
 
 /**
  * Steps 2..7 (progress 2 -> 8):
- * Choreographed, watertight 3D Paper Crane Rig:
- * - Step 2 (2..3): Front Kite Folds
- * - Step 3 (3..4): Back Kite Folds
- * - Step 4 (4..5): Petal Folds -> Bird Base
- * - Step 5 (5..6): Raise Neck & Tail (and stand crane upright)
- * - Step 6 (6..7): Fold Head & Beak
- * - Step 7 (7..8): Spread Wings & Puff Back -> Soaring Paper Crane!
- *
- * Every layer has explicit non-overlapping Y clearance so ZERO faces ever clip or interfere.
+ * Choreographed, watertight 3D Paper Crane Rig — 100% seamless with zero cuts or pops!
  */
 function buildChoreographedCrane(progress: number) {
   const activeStep = Math.floor(Math.min(progress, 7.999))
@@ -120,16 +113,16 @@ function buildChoreographedCrane(progress: number) {
   // Active crease guides (only while fold is moving, strictly on paper surface)
   if (activeStep === 2 && stepLinear(progress, 2) < 0.85) {
     guides.push(
-      { from: [KL[0], 0.044, KL[2]], to: [B[0], 0.044, B[2]], type: 'valley' },
-      { from: [KR[0], 0.044, KR[2]], to: [B[0], 0.044, B[2]], type: 'valley' },
+      { from: [KL[0], 0.036, KL[2]], to: [B[0], 0.036, B[2]], type: 'valley' },
+      { from: [KR[0], 0.036, KR[2]], to: [B[0], 0.036, B[2]], type: 'valley' },
     )
   } else if (activeStep === 3 && stepLinear(progress, 3) < 0.85) {
     guides.push(
-      { from: [KL[0], -0.044, KL[2]], to: [B[0], -0.044, B[2]], type: 'valley' },
-      { from: [KR[0], -0.044, KR[2]], to: [B[0], -0.044, B[2]], type: 'valley' },
+      { from: [KL[0], -0.036, KL[2]], to: [B[0], -0.036, B[2]], type: 'valley' },
+      { from: [KR[0], -0.036, KR[2]], to: [B[0], -0.036, B[2]], type: 'valley' },
     )
   } else if (activeStep === 4 && stepLinear(progress, 4) < 0.85) {
-    guides.push({ from: [KL[0], 0.052, Z_H], to: [KR[0], 0.052, Z_H], type: 'valley' })
+    guides.push({ from: [KL[0], 0.042, Z_H], to: [KR[0], 0.042, Z_H], type: 'valley' })
   }
 
   const tris: TriDef[] = []
@@ -141,21 +134,22 @@ function buildChoreographedCrane(progress: number) {
   const torsoRight: Vec3 = [lerp(KR[0], 0.34, tWings), 0, lerp(KR[2], -0.06, tWings)]
   const torsoKeel: Vec3 = [0, 0, lerp(0.14, 0.24, tNeckTail)]
 
-  // Sequenced petal lift: kite flaps open smoothly in [0..0.32], wings lift in [0.18..1.0] -> ZERO flap/wing collision!
-  const uKiteUnfold = easeInOutCubic(Math.min(tPetal / 0.32, 1))
-  const uPetalLift = easeInOutCubic(Math.max((tPetal - 0.18) / 0.82, 0))
+  // Smoothly sequenced petal lift: kite flaps tuck cleanly as wings lift — zero abrupt cut!
+  const uKiteTuck = easeInOutCubic(Math.min(tPetal / 0.45, 1))
+  const uPetalLift = easeInOutCubic(Math.max((tPetal - 0.12) / 0.88, 0))
 
   function addSideLayer(sideSign: 1 | -1, tKite: number) {
-    // Strictly ordered parallel planes (0.014 clearance > 4x our 0.003 paper thickness -> ZERO z-fighting!)
+    // At tKite = 0 (progress = 2.0), all front/back diamond vertices lie strictly coplanar (zero seam or jump!)
     const yBody = sideSign * bodyHalfY
-    const yWing = sideSign * (bodyHalfY + 0.015)
-    const yFlap = sideSign * (bodyHalfY + 0.03)
+    const yWing = sideSign * (bodyHalfY + uPetalLift * 0.012)
+    const yFlap = sideSign * (bodyHalfY + tKite * (1 - uKiteTuck) * 0.014)
 
-    const pTop: Vec3 = torsoTop
-    const pKL: Vec3 = torsoLeft
-    const pKR: Vec3 = torsoRight
+    const pTop: Vec3 = [torsoTop[0], lerp(yBody, 0, tWings), torsoTop[2]]
+    const pKL: Vec3 = [torsoLeft[0], lerp(yBody, 0, tWings), torsoLeft[2]]
+    const pKR: Vec3 = [torsoRight[0], lerp(yBody, 0, tWings), torsoRight[2]]
     const pChest: Vec3 = [0, yBody, lerp(C_H[2], -0.08, tWings)]
-    const pKeel: Vec3 = torsoKeel
+    // Smoothly grow the lower belly keel out from pChest during petal lift (zero abrupt pop!)
+    const pKeel: Vec3 = lerpVec3(pChest, torsoKeel, uPetalLift)
 
     // Petal / Wing tip swings cleanly 180° up around horizontal crease Z_H
     const petalAxis: Vec3 = sideSign > 0 ? [-1, 0, 0] : [1, 0, 0]
@@ -169,25 +163,29 @@ function buildChoreographedCrane(progress: number) {
       wTip = [wTip[0], yWing, wTip[2]]
     }
 
-    // Kite flaps fold inward in Steps 2-3, then smoothly open away before petal lift in Step 4
-    const kiteFactor = tKite * (1 - uKiteUnfold)
+    // Kite flaps fold cleanly inward during Steps 2-3, then smoothly tuck into the KL/KR crease during Step 4!
     const kiteAxisL: Vec3 =
       sideSign > 0 ? [KL[0] - B[0], 0, KL[2] - B[2]] : [B[0] - KL[0], 0, B[2] - KL[2]]
     const kiteAxisR: Vec3 =
       sideSign > 0 ? [B[0] - KR[0], 0, B[2] - KR[2]] : [KR[0] - B[0], 0, KR[2] - B[2]]
 
-    const foldedL = rotatePointAroundAxis(
+    const rawFoldedL = rotatePointAroundAxis(
       [L[0], yFlap, L[2]],
       [B[0], yFlap, B[2]],
       kiteAxisL,
-      kiteFactor * Math.PI,
+      tKite * Math.PI,
     )
-    const foldedR = rotatePointAroundAxis(
+    const rawFoldedR = rotatePointAroundAxis(
       [R[0], yFlap, R[2]],
       [B[0], yFlap, B[2]],
       kiteAxisR,
-      kiteFactor * Math.PI,
+      tKite * Math.PI,
     )
+    // Smoothly collapse tucked kite tips directly into KL/KR so they disappear seamlessly with ZERO pop!
+    const klFlap: Vec3 = [KL[0], yFlap, KL[2]]
+    const krFlap: Vec3 = [KR[0], yFlap, KR[2]]
+    const foldedL = lerpVec3(rawFoldedL, klFlap, uKiteTuck)
+    const foldedR = lerpVec3(rawFoldedR, krFlap, uKiteTuck)
 
     // Step 7: Spread Wings outward left & right with a graceful soaring dihedral!
     if (tWings > 0) {
@@ -206,10 +204,10 @@ function buildChoreographedCrane(progress: number) {
       }
     }
 
-    // Closed central torso diamond (upper back + lower belly)
+    // Closed central torso diamond (upper back + smoothly emerging lower belly)
     push(pTop, pKL, pChest, [0.5, 0.5], [0.2, 0.7], [0.5, 0.65])
     push(pTop, pChest, pKR, [0.5, 0.5], [0.5, 0.65], [0.8, 0.7])
-    if (uPetalLift > 0.25) {
+    if (uPetalLift > 0.01) {
       push(pKL, pKeel, pChest, [0.2, 0.7], [0.5, 0.35], [0.5, 0.65])
       push(pChest, pKeel, pKR, [0.5, 0.65], [0.5, 0.35], [0.8, 0.7])
     }
@@ -218,13 +216,12 @@ function buildChoreographedCrane(progress: number) {
     push(pKL, wTip, pChest, [0.2, 0.7], [0.5, 0.04], [0.5, 0.65])
     push(pChest, wTip, pKR, [0.5, 0.65], [0.5, 0.04], [0.8, 0.7])
 
-    // Kite flaps (strictly on outer plane yFlap, cleanly tucked away once petal lifts)
-    if (tPetal < 0.32) {
-      const bAnchor: Vec3 = [B[0], yFlap, B[2]]
-      const klFlap: Vec3 = [KL[0], yFlap, KL[2]]
-      const krFlap: Vec3 = [KR[0], yFlap, KR[2]]
+    // Kite flaps: smoothly shrink to zero area as uKiteTuck -> 1 (100% seamless, zero cut!)
+    if (uKiteTuck < 0.99) {
+      const bAnchor = lerpVec3([B[0], yFlap, B[2]], klFlap, uKiteTuck * 0.4)
+      const bAnchorR = lerpVec3([B[0], yFlap, B[2]], krFlap, uKiteTuck * 0.4)
       push(klFlap, foldedL, bAnchor, [0.2, 0.7], [0.05, 0.4], [0.5, 0.05])
-      push(krFlap, bAnchor, foldedR, [0.8, 0.7], [0.5, 0.05], [0.95, 0.4])
+      push(krFlap, bAnchorR, foldedR, [0.8, 0.7], [0.5, 0.05], [0.95, 0.4])
     }
   }
 
